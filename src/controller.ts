@@ -690,7 +690,7 @@ export class Controller {
       }
       this.bumpRev();
     } else if (opts.notifyIfCurrent) {
-      this.pushToast('info', `Claude Auto Switcher is up to date (v${info.currentVersion}).`);
+      this.pushToast('info', `TailSwap is up to date (v${info.currentVersion}).`);
     }
     return info;
   }

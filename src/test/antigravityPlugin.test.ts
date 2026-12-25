@@ -254,7 +254,7 @@ test('VS Code packaging removal, Antigravity manifests, docs, and PLAN.md featur
 
   const pluginJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'plugin.json'), 'utf8')) as Record<string, unknown>;
   assert.equal(pluginJson.name, 'claude-auto-switcher');
-  assert.equal(pluginJson.displayName, 'Claude Auto Switcher');
+  assert.equal(pluginJson.displayName, 'TailSwap');
   assert.equal(pluginJson.version, pkg.version);
   assert.equal(pluginJson.mcpConfig, './mcp_config.json');
   assert.ok(fs.existsSync(path.join(repoRoot, String(pluginJson.logo))));

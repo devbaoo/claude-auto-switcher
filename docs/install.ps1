@@ -1,4 +1,4 @@
-﻿# Claude Auto Switcher for Antigravity — 1-line Installer & Updater (Windows PowerShell)
+﻿# TailSwap for Antigravity — 1-line Installer & Updater (Windows PowerShell)
 # Usage: irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex
 $ErrorActionPreference = 'Stop'
 
@@ -40,7 +40,7 @@ try {
     throw "Installer exited with code $LASTEXITCODE."
   }
 
-  Write-Host "`nClaude Auto Switcher $tag is installed!" -ForegroundColor Green
+  Write-Host "`nTailSwap $tag is installed!" -ForegroundColor Green
   Write-Host "First-time install: reload Antigravity once. Updates reload the Sidecar automatically." -ForegroundColor DarkGray
 } finally {
   if (Test-Path $tmpRoot) {

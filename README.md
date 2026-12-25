@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="media/logo.svg" width="96" height="96" alt="Claude Auto Switcher logo" />
+  <img src="media/logo.svg" width="96" height="96" alt="TailSwap logo" />
 </p>
 
-<h1 align="center">Claude Auto Switcher for Antigravity</h1>
+<h1 align="center">TailSwap</h1>
 
 <p align="center">
-  Multi-account Claude Code CLI manager for <strong>Google Antigravity</strong> — auto-switch on quota limits, auto-continue paused sessions, optimize speed &amp; token burn, and run <code>/opus</code>, <code>/sonnet</code>, <code>/haiku</code>, or <code>/usage</code> from PC, <code>/swarm</code>, <code>/teamwork</code>, or Mobile Remote Control.
+  <strong>Ponytail-powered multi-account Claude Code CLI switcher for Google Antigravity</strong> — auto-switch on quota limits, auto-continue paused sessions, save ~25–60% quota, and run <code>/opus</code>, <code>/sonnet</code>, <code>/haiku</code>, or <code>/usage</code> from PC, <code>/swarm</code>, <code>/teamwork</code>, or Mobile Remote Control.
 </p>
 
 <p align="center">
@@ -17,9 +17,9 @@
 </p>
 
 <p align="center">
-  <img src="media/preview-dark.png" width="44%" alt="Claude Accounts — Dark Mode" />
+  <img src="media/preview-dark.png" width="44%" alt="TailSwap — Dark Mode" />
   &nbsp;&nbsp;
-  <img src="media/preview-light.png" width="44%" alt="Claude Accounts — Light Mode" />
+  <img src="media/preview-light.png" width="44%" alt="TailSwap — Light Mode" />
 </p>
 
 ---
@@ -59,7 +59,7 @@ irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex
 curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash
 ```
 
-Then **restart or reload Antigravity Desktop** once to activate the **Claude Accounts** Sidecar panel, slash commands, and MCP server.
+Then **restart or reload Antigravity Desktop** once to activate the **TailSwap** Sidecar panel, slash commands, and MCP server.
 
 <details>
 <summary>Alternative: Install from Source or Manual Release Zip</summary>
@@ -80,7 +80,7 @@ Installer flags: `--dry-run | --copy | --link | --uninstall` (set `GEMINI_CONFIG
 ## How to Use
 
 ### 1. Add Accounts & Set Priority (Sidecar Panel)
-1. Open the **Claude Accounts** panel in Antigravity's auxiliary pane.
+1. Open the **TailSwap** panel in Antigravity's auxiliary pane.
 2. Click **+ Add** → **Sign in with Claude (auto Gmail)** *(recommended)*, paste an OAuth token (`sk-ant-oat01-...`), or import the token already in `~/.claude/settings.json`.
 3. Drag the `⋮⋮` handle (or press `Alt+ArrowUp` / `Alt+ArrowDown`) to set fallback priority from top to bottom.
 4. Pick your **Default model** (`Auto | Opus | Sonnet | Haiku`) and **Thinking effort** (`Auto | Low | Med | High | Max`, plus `XHigh` in Settings), and keep **Auto-switch** + **Auto-continue** enabled.
@@ -124,7 +124,7 @@ Just write naturally — `mode: "auto"` automatically selects the right engineer
 
 ## How to Update
 
-The plugin checks GitHub Releases automatically every 6 hours (toggleable via `checkForUpdates`) and notifies you in the **Claude Accounts** panel (**Update available** banner with a 1-click **Copy update cmd** button) and `/usage`. Click the version number in the panel footer anytime to check manually.
+The plugin checks GitHub Releases automatically every 6 hours (toggleable via `checkForUpdates`) and notifies you in the **TailSwap** panel (**Update available** banner with a 1-click **Copy update cmd** button) and `/usage`. Click the version number in the panel footer anytime to check manually.
 
 Simply re-run the **exact same 1-line command** (all accounts, settings, and encrypted tokens are preserved):
 

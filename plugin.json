@@ -1,8 +1,8 @@
 {
   "name": "claude-auto-switcher",
-  "displayName": "Claude Auto Switcher",
-  "version": "1.0.6",
-  "description": "Manage multiple Claude Code CLI accounts, auto-switch on quota limits, auto-continue paused sessions, and run /opus, /sonnet, or /haiku from any Antigravity chat or Remote Control.",
+  "displayName": "TailSwap",
+  "version": "1.0.7",
+  "description": "TailSwap — Multi-account Claude Code CLI switcher for Antigravity with auto-switch, auto-continue, lean Ponytail/Review modes, and /opus, /sonnet, /haiku, /usage anywhere.",
   "logo": "media/logo.svg",
   "homepage": "https://github.com/devbaoo/claude-auto-switcher",
   "repository": "https://github.com/devbaoo/claude-auto-switcher",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Auto Switcher for Antigravity — 1-line Installer & Updater (macOS / Linux)
+# TailSwap for Antigravity — 1-line Installer & Updater (macOS / Linux)
 # Usage: curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash
 set -euo pipefail
 
@@ -28,12 +28,12 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "Downloading Claude Auto Switcher ${TAG}..."
+echo "Downloading TailSwap ${TAG}..."
 curl -fsSL "$ZIP_URL" -o "${TMP_DIR}/release.zip"
 unzip -q "${TMP_DIR}/release.zip" -d "${TMP_DIR}/pkg"
 
 node "${TMP_DIR}/pkg/scripts/install-plugin.mjs" --copy
 
 echo ""
-echo "Claude Auto Switcher ${TAG} is installed!"
+echo "TailSwap ${TAG} is installed!"
 echo "First-time install: reload Antigravity once. Updates reload the Sidecar automatically."
