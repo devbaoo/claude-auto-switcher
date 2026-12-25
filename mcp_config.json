@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "claude-auto-switcher": {
+    "cas": {
       "command": "node",
       "args": ["${PLUGIN_ROOT}/out/mcp.js"]
     }

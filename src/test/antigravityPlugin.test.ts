@@ -260,8 +260,8 @@ test('VS Code packaging removal, Antigravity manifests, docs, and PLAN.md featur
   const mcpConfig = JSON.parse(fs.readFileSync(path.join(repoRoot, 'mcp_config.json'), 'utf8')) as {
     mcpServers: Record<string, { command: string; args: string[] }>;
   };
-  assert.equal(mcpConfig.mcpServers['claude-auto-switcher']?.command, 'node');
-  assert.deepEqual(mcpConfig.mcpServers['claude-auto-switcher']?.args, ['${PLUGIN_ROOT}/out/mcp.js']);
+  assert.equal(mcpConfig.mcpServers.cas?.command, 'node');
+  assert.deepEqual(mcpConfig.mcpServers.cas?.args, ['${PLUGIN_ROOT}/out/mcp.js']);
 
   const sidecarJson = JSON.parse(
     fs.readFileSync(path.join(repoRoot, 'sidecars', 'claude_accounts', 'sidecar.json'), 'utf8'),
@@ -466,6 +466,10 @@ test(
 
       const listResp = await client.request('tools/list');
       const tools = (listResp.result as { tools: Array<{ name: string }> }).tools.map((t) => t.name).sort();
+      for (const toolName of tools) {
+        const fullName = `mcp_claude-auto-switcher_cas_${toolName}`;
+        assert.match(fullName, /^[a-zA-Z0-9_-]{1,64}$/, `${fullName} exceeds Antigravity 64-char MCP tool limit`);
+      }
       assert.deepEqual(tools, [
         'claude_accounts_logs',
         'claude_accounts_manage',
