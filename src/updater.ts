@@ -1,6 +1,6 @@
 import * as https from 'https';
 
-export const DEFAULT_UPDATE_REPO = 'devbaoo/claude-auto-switcher';
+export const DEFAULT_UPDATE_REPO = 'devbaoo/tailswap';
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export interface UpdateInfo {

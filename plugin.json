@@ -4,8 +4,8 @@
   "version": "1.0.7",
   "description": "TailSwap — Multi-account Claude Code CLI switcher for Antigravity with auto-switch, auto-continue, lean Ponytail/Review modes, and /opus, /sonnet, /haiku, /usage anywhere.",
   "logo": "media/logo.svg",
-  "homepage": "https://github.com/devbaoo/claude-auto-switcher",
-  "repository": "https://github.com/devbaoo/claude-auto-switcher",
+  "homepage": "https://devbaoo.github.io/tailswap/",
+  "repository": "https://github.com/devbaoo/tailswap",
   "mcpConfig": "./mcp_config.json",
   "suggestedPrompts": [
     "Check 5-hour and weekly quota across all my Claude accounts",

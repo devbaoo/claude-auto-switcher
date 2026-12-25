@@ -1,8 +1,8 @@
 ﻿# TailSwap for Antigravity — 1-line Installer & Updater (Windows PowerShell)
-# Usage: irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex
+# Usage: irm https://devbaoo.github.io/tailswap/install.ps1 | iex
 $ErrorActionPreference = 'Stop'
 
-$repo = 'devbaoo/claude-auto-switcher'
+$repo = 'devbaoo/tailswap'
 Write-Host "Fetching latest release for $repo..." -ForegroundColor Cyan
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {

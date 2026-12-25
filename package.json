@@ -4,13 +4,13 @@
   "description": "TailSwap — Ponytail-powered multi-account Claude Code CLI switcher for Antigravity: auto-switch on limits, auto-continue paused sessions, save ~25–60% quota, and run /opus, /sonnet, /haiku, /usage anywhere.",
   "version": "1.0.7",
   "license": "MIT",
-  "homepage": "https://github.com/devbaoo/claude-auto-switcher#readme",
+  "homepage": "https://devbaoo.github.io/tailswap/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/devbaoo/claude-auto-switcher.git"
+    "url": "https://github.com/devbaoo/tailswap.git"
   },
   "bugs": {
-    "url": "https://github.com/devbaoo/claude-auto-switcher/issues"
+    "url": "https://github.com/devbaoo/tailswap/issues"
   },
   "icon": "media/logo.svg",
   "keywords": [

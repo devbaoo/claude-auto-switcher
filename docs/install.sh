@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # TailSwap for Antigravity — 1-line Installer & Updater (macOS / Linux)
-# Usage: curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash
+# Usage: curl -fsSL https://devbaoo.github.io/tailswap/install.sh | bash
 set -euo pipefail
 
-REPO="devbaoo/claude-auto-switcher"
+REPO="devbaoo/tailswap"
 
 if ! command -v node >/dev/null 2>&1; then
   echo "Error: Node.js 20+ is required on PATH. Install from https://nodejs.org and try again." >&2

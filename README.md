@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://devbaoo.github.io/claude-auto-switcher/"><img src="https://img.shields.io/badge/website-landing%20page-D97757?style=flat-square" alt="Landing Page" /></a>
-  <a href="https://github.com/devbaoo/claude-auto-switcher/releases"><img src="https://img.shields.io/github/v/release/devbaoo/claude-auto-switcher?style=flat-square&color=111111" alt="Release" /></a>
+  <a href="https://devbaoo.github.io/tailswap/"><img src="https://img.shields.io/badge/website-landing%20page-D97757?style=flat-square" alt="Landing Page" /></a>
+  <a href="https://github.com/devbaoo/tailswap/releases"><img src="https://img.shields.io/github/v/release/devbaoo/tailswap?style=flat-square&color=111111" alt="Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/node-20%2B-111111?style=flat-square" alt="Node 20+" />
   <img src="https://img.shields.io/badge/runtime-zero%20deps-111111?style=flat-square" alt="Zero Runtime Dependencies" />
@@ -51,12 +51,12 @@ flowchart LR
 
 ### Windows (PowerShell)
 ```powershell
-irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex
+irm https://devbaoo.github.io/tailswap/install.ps1 | iex
 ```
 
 ### macOS / Linux
 ```bash
-curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash
+curl -fsSL https://devbaoo.github.io/tailswap/install.sh | bash
 ```
 
 Then **restart or reload Antigravity Desktop** once to activate the **TailSwap** Sidecar panel, slash commands, and MCP server.
@@ -65,12 +65,12 @@ Then **restart or reload Antigravity Desktop** once to activate the **TailSwap**
 <summary>Alternative: Install from Source or Manual Release Zip</summary>
 
 ```bash
-git clone https://github.com/devbaoo/claude-auto-switcher.git
-cd claude-auto-switcher
+git clone https://github.com/devbaoo/tailswap.git
+cd tailswap
 npm install && npm run compile && npm run install-plugin
 ```
 
-Or download `claude-auto-switcher-v*.zip` from [Releases](https://github.com/devbaoo/claude-auto-switcher/releases), extract it, and run `node scripts/install-plugin.mjs`.  
+Or download `claude-auto-switcher-v*.zip` from [Releases](https://github.com/devbaoo/tailswap/releases), extract it, and run `node scripts/install-plugin.mjs`.  
 Installer flags: `--dry-run | --copy | --link | --uninstall` (set `GEMINI_CONFIG_DIR` for custom paths).
 
 </details>
@@ -128,8 +128,8 @@ The plugin checks GitHub Releases automatically every 6 hours (toggleable via `c
 
 Simply re-run the **exact same 1-line command** (all accounts, settings, and encrypted tokens are preserved):
 
-- **Windows:** `irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex`
-- **macOS / Linux:** `curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash`
+- **Windows:** `irm https://devbaoo.github.io/tailswap/install.ps1 | iex`
+- **macOS / Linux:** `curl -fsSL https://devbaoo.github.io/tailswap/install.sh | bash`
 
 Antigravity automatically reloads the Sidecar in place; reload Antigravity once if MCP tool schemas changed.
 
