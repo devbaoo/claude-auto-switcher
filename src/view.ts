@@ -1,5 +1,6 @@
 import { Account, formatTime, health, Health, isLimited, limitLabel, limitWindowMs, loginCanMove, Limit, usageLabel, UsageWindow } from './core';
 import type { AfterSwitchMode } from './store';
+import type { UpdateInfo } from './updater';
 import type { UsageVia } from './throttle';
 
 export interface SignInState {
@@ -46,6 +47,7 @@ export interface ViewState {
   autoSwitch: boolean;
   afterSwitch: AfterSwitchMode;
   defaultModel?: string;
+  defaultEffort?: string;
   signIn?: SignInState;
   usage: Record<string, UsageEntry>;
   usageLoading: boolean;
@@ -70,6 +72,8 @@ export interface ViewState {
   loginPlan?: string;
   /** Active auto-continue run, if any. */
   continuing?: ContinuingView;
+  /** Available plugin update info, if a newer GitHub release exists and is not dismissed. */
+  update?: UpdateInfo;
 }
 
 /** The usage windows still current: a window whose reset time has passed is back at 0%. */
@@ -199,6 +203,10 @@ export const COMMANDS: Record<string, string> = {
   autoContinueOff: 'claudeAccounts.disableAutoContinue',
   stopContinue: 'claudeAccounts.stopContinue',
   continuePaused: 'claudeAccounts.continuePaused',
+  checkUpdates: 'claudeAccounts.checkUpdates',
+  dismissUpdate: 'claudeAccounts.dismissUpdate',
+  openRelease: 'claudeAccounts.openRelease',
+  copyUpdateCommand: 'claudeAccounts.copyUpdateCommand',
   showLog: 'claudeAccounts.showLog',
   refreshUsage: 'claudeAccounts.refreshUsage',
   useLogin: 'claudeAccounts.useClaudeLogin',
@@ -216,6 +224,7 @@ export interface ViewPayload {
   autoSwitch: boolean;
   afterSwitch: AfterSwitchMode;
   defaultModel: string;
+  defaultEffort: string;
   signIn: SignInState | null;
   usageLoading: boolean;
   using: Using;
@@ -226,6 +235,7 @@ export interface ViewPayload {
   switching: string | null;
   loginPlan: string | null;
   continuing: ContinuingView | null;
+  update: UpdateInfo | null;
   loginLimit: {
     until: number;
     label: string;
@@ -241,6 +251,7 @@ export function buildViewPayload(s: ViewState): ViewPayload {
     autoSwitch: s.autoSwitch,
     afterSwitch: s.afterSwitch,
     defaultModel: s.defaultModel ?? '',
+    defaultEffort: s.defaultEffort ?? '',
     signIn: s.signIn ?? null,
     usageLoading: s.usageLoading,
     using: s.using,
@@ -251,6 +262,7 @@ export function buildViewPayload(s: ViewState): ViewPayload {
     switching: s.switching ?? null,
     loginPlan: s.loginPlan ?? null,
     continuing: s.continuing ?? null,
+    update: s.update ?? null,
     loginLimit: s.loginBlock
       ? {
           until: s.loginBlock.until,

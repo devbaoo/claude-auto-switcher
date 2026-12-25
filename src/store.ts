@@ -195,6 +195,8 @@ export class StateStore {
 
 export type AfterSwitchMode = 'continue' | 'notify' | 'none';
 
+export type DefaultEffortSetting = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
 export interface PluginConfig {
   autoSwitch: boolean;
   switchAtPercent: number;
@@ -203,6 +205,8 @@ export interface PluginConfig {
   afterSwitch: AfterSwitchMode;
   continuePrompt: string;
   defaultModel: string;
+  defaultEffort: DefaultEffortSetting;
+  checkForUpdates: boolean;
   switchLogins: boolean;
   useInTerminals: boolean;
   fallbackCooldownMinutes: number;
@@ -217,11 +221,15 @@ export const DEFAULT_CONFIG: PluginConfig = {
   afterSwitch: 'continue',
   continuePrompt: 'Continue from where you stopped.',
   defaultModel: '',
+  defaultEffort: '',
+  checkForUpdates: true,
   switchLogins: true,
   useInTerminals: true,
   fallbackCooldownMinutes: 60,
   projectsDir: '',
 };
+
+const VALID_DEFAULT_EFFORTS = new Set<string>(['', 'low', 'medium', 'high', 'xhigh', 'max']);
 
 export function normalizeConfig(raw: unknown): PluginConfig {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -237,6 +245,10 @@ export function normalizeConfig(raw: unknown): PluginConfig {
       ? o.continuePrompt.trim()
       : DEFAULT_CONFIG.continuePrompt;
   const defaultModel = typeof o.defaultModel === 'string' ? o.defaultModel.trim() : DEFAULT_CONFIG.defaultModel;
+  const rawEffort = typeof o.defaultEffort === 'string' ? o.defaultEffort.trim().toLowerCase() : '';
+  const defaultEffort: DefaultEffortSetting = VALID_DEFAULT_EFFORTS.has(rawEffort)
+    ? (rawEffort as DefaultEffortSetting)
+    : DEFAULT_CONFIG.defaultEffort;
   return {
     autoSwitch: typeof o.autoSwitch === 'boolean' ? o.autoSwitch : DEFAULT_CONFIG.autoSwitch,
     switchAtPercent: pct,
@@ -245,6 +257,8 @@ export function normalizeConfig(raw: unknown): PluginConfig {
     afterSwitch,
     continuePrompt,
     defaultModel,
+    defaultEffort,
+    checkForUpdates: typeof o.checkForUpdates === 'boolean' ? o.checkForUpdates : DEFAULT_CONFIG.checkForUpdates,
     switchLogins: typeof o.switchLogins === 'boolean' ? o.switchLogins : DEFAULT_CONFIG.switchLogins,
     useInTerminals: typeof o.useInTerminals === 'boolean' ? o.useInTerminals : DEFAULT_CONFIG.useInTerminals,
     fallbackCooldownMinutes: cooldown,

@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ContinueSessionOptions, Controller, ControllerOptions } from '../controller';
 import { claudeConfigFile, SESSIONS_SCOPE, StoredLogin, TOKEN_VAR } from '../core';
+import { isNewerVersion } from '../updater';
 import { FileKeyProtector } from '../store';
 import { readClaudeSettingsToken } from '../terminalEnv';
 
@@ -841,9 +842,11 @@ test('runClaudePrompt applies smart effort, lean MCP, and concise prompt flags w
 
     assert.equal(recordedArgs.length, 4);
 
-    // 1. haiku -> effort=low, --strict-mcp-config, concise flags
+    // 1. haiku -> effort=low, --strict-mcp-config, --no-chrome, --disable-slash-commands, concise flags
     assert.equal(recordedArgs[0][recordedArgs[0].indexOf('--effort') + 1], 'low');
     assert.ok(recordedArgs[0].includes('--strict-mcp-config'));
+    assert.ok(recordedArgs[0].includes('--no-chrome'));
+    assert.ok(recordedArgs[0].includes('--disable-slash-commands'));
     assert.ok(recordedArgs[0].includes('--exclude-dynamic-system-prompt-sections'));
     assert.ok(recordedArgs[0].includes('--append-system-prompt'));
 
@@ -860,6 +863,53 @@ test('runClaudePrompt applies smart effort, lean MCP, and concise prompt flags w
     assert.ok(!recordedArgs[3].includes('--strict-mcp-config'));
     assert.ok(!recordedArgs[3].includes('--exclude-dynamic-system-prompt-sections'));
     assert.ok(!recordedArgs[3].includes('--append-system-prompt'));
+
+    // 5. user-configured defaultEffort overrides Auto per-model default, and per-call effort + maxBudgetUsd still win
+    await ctrl.updateConfig({ defaultEffort: 'max' });
+    await ctrl.runClaudePrompt({ prompt: 'configured max', model: 'haiku', cwd: dirs.dataDir });
+    await ctrl.runClaudePrompt({ prompt: 'per-call override', model: 'haiku', effort: 'low', maxBudgetUsd: 1.5, cwd: dirs.dataDir });
+    assert.equal(recordedArgs[4][recordedArgs[4].indexOf('--effort') + 1], 'max');
+    assert.equal(recordedArgs[5][recordedArgs[5].indexOf('--effort') + 1], 'low');
+    assert.equal(recordedArgs[5][recordedArgs[5].indexOf('--max-budget-usd') + 1], '1.5');
+  } finally {
+    ctrl.dispose();
+  }
+});
+
+test('checkForUpdates detects newer GitHub releases and supports dismiss/re-check', async () => {
+  assert.equal(isNewerVersion('v1.0.4', '1.0.3'), true);
+  assert.equal(isNewerVersion('1.1.0', '1.0.9'), true);
+  assert.equal(isNewerVersion('1.0.3', '1.0.3'), false);
+  assert.equal(isNewerVersion('1.0.2', '1.0.3'), false);
+  assert.equal(isNewerVersion('invalid', '1.0.3'), false);
+
+  const dirs = makeDirs('update-check');
+  const ctrl = new Controller({
+    dataDir: dirs.dataDir,
+    claudeConfigDir: dirs.claudeDir,
+    homeDir: dirs.homeDir,
+    keyProtector: new FileKeyProtector(),
+    version: '1.0.3',
+    fetchLatestRelease: async () => ({
+      tagName: 'v1.0.4',
+      htmlUrl: 'https://github.com/devbaoo/claude-auto-switcher/releases/tag/v1.0.4',
+      publishedAt: '2026-12-25T15:00:00Z',
+    }),
+  });
+  await ctrl.init({ daemon: false });
+  try {
+    const info = await ctrl.checkForUpdates();
+    assert.equal(info?.updateAvailable, true);
+    assert.equal(info?.latestVersion, '1.0.4');
+    assert.equal(ctrl.getViewPayload().update?.latestVersion, '1.0.4');
+    assert.equal((await ctrl.getStatusSnapshot()).update?.latestVersion, '1.0.4');
+
+    ctrl.dismissUpdate();
+    assert.equal(ctrl.getViewPayload().update, null);
+
+    // Explicit manual check re-surfaces the banner
+    await ctrl.checkForUpdates({ notifyIfCurrent: true });
+    assert.equal(ctrl.getViewPayload().update?.latestVersion, '1.0.4');
   } finally {
     ctrl.dispose();
   }

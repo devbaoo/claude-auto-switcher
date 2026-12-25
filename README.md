@@ -25,11 +25,11 @@
 
 ## Why Use It
 
-- **Save ~20–55% Quota & 3–8s Startup per Run** — `claude_accounts_run` defaults to `--strict-mcp-config` (skips unused external MCP handshakes & 3k–10k+ schema tokens per turn), smart `--effort` per model (`haiku: low`, `sonnet: medium`, `opus: high`), and a concise senior-engineer prompt with `--exclude-dynamic-system-prompt-sections` for better prompt-cache hits without sacrificing code quality.
+- **Save ~25–60% Quota & 3–8s Startup per Run** — `claude_accounts_run` skips unused external MCP servers (`--strict-mcp-config`), Chrome extension hooks (`--no-chrome`), and skill prompt bloat (`--disable-slash-commands`), while pairing adjustable **Thinking effort** (`Auto / Low / Med / High / XHigh / Max`) with a concise prompt and `--exclude-dynamic-system-prompt-sections` for better prompt-cache hits without lowering code quality.
 - **Zero-Block Concurrent MCP (~21 ms `/usage`)** — Stdio MCP dispatches requests concurrently, so `/usage` and logs respond immediately even while `/teamwork` runs long Claude tasks in parallel.
 - **Uninterrupted Auto-Switch + Auto-Continue** — Rotates accounts automatically on 5-hour/weekly limits or auth errors and resumes the exact paused session (`claude --resume <sessionId>`) with a 3-retry / 15-min loop breaker.
 - **Works Anywhere (PC & Mobile Remote)** — Trigger `/opus`, `/sonnet`, `/haiku`, `/usage`, or natural language in any chat, `/swarm`, `/teamwork`, or Antigravity Remote Control (`bypassPermissions` default so headless coding/shell tasks never stall).
-- **Minimal Monochrome Sidecar UI** — Light & Dark themes, live 5-hour/weekly meters, one-click `Auto / Opus / Sonnet / Haiku` default model sync, and 1:1 drag-to-reorder priority cards.
+- **Minimal Monochrome Sidecar UI & Update Alerts** — Light & Dark themes, live 5-hour/weekly meters, one-click `Default model` & `Thinking effort` controls, 1:1 drag-to-reorder priority cards, and automatic GitHub release update notifications (in the panel & `/usage`).
 - **Private & Zero Dependencies** — Pure Node.js 20+ built-ins, loopback-only IPC (`127.0.0.1`), strict token redaction, and AES-256-GCM + Windows DPAPI encryption at rest.
 
 ```mermaid
@@ -70,9 +70,10 @@ Or download the zip from [Releases](https://github.com/devbaoo/claude-auto-switc
 | Option | Default | Override when |
 |---|---|---|
 | `model` | Plugin `defaultModel` | `"opus"` (deep/hard), `"sonnet"` (daily coding), `"haiku"` (quick) |
-| `effort` | `haiku: low` · `sonnet: medium` · `opus: high` | `"xhigh"` / `"max"` for deep debugging; `"low"` for quick edits |
+| `effort` | Plugin `defaultEffort` (default `Auto`: `haiku: low` · `sonnet: medium` · `opus: high`) | `"low"` / `"medium"` / `"high"` / `"xhigh"` / `"max"` per call |
 | `useMcp` | `false` (`--strict-mcp-config`) | `true` only when Claude needs external MCP servers |
 | `concise` | `true` | `false` for verbose explanations |
+| `maxBudgetUsd` | *(unset)* | Optional USD spend cap (`--max-budget-usd`) for large tasks |
 | `permissionMode` | `"bypassPermissions"` | `"plan"` for read-only reviews |
 
 ---

@@ -284,6 +284,32 @@
     );
   }
 
+  function renderUpdateBanner() {
+    const u = state.update;
+    if (!u || !u.updateAvailable) return null;
+    return el(
+      'section',
+      { class: 'banner', role: 'status', 'aria-label': 'Plugin update available' },
+      el(
+        'div',
+        { class: 'banner-row' },
+        el('div', { class: 'banner-title' }, el('span', { text: `Update available · v${u.latestVersion}` })),
+        el(
+          'button',
+          { type: 'button', class: 'icon-btn', title: 'Dismiss', 'aria-label': 'Dismiss update notice', onClick: () => cmd('dismissUpdate') },
+          icon('close'),
+        ),
+      ),
+      el('div', { class: 'banner-sub', text: `You are on v${u.currentVersion}. Update to get the latest fixes and improvements.` }),
+      el(
+        'div',
+        { class: 'banner-actions' },
+        el('button', { type: 'button', class: 'btn xs primary', onClick: () => cmd('openRelease') }, icon('external'), 'View release'),
+        el('button', { type: 'button', class: 'btn xs secondary', onClick: () => cmd('copyUpdateCommand') }, icon('copy'), 'Copy update cmd'),
+      ),
+    );
+  }
+
   function renderContinuingBanner() {
     const c = state.continuing;
     if (!c) return null;
@@ -337,6 +363,17 @@
     ];
     const activeIdx = Math.max(0, models.findIndex((m) => m.id === curModel));
 
+    const curEffortRaw = (state.defaultEffort || '').toLowerCase();
+    const curEffort = curEffortRaw === 'xhigh' ? 'high' : curEffortRaw;
+    const efforts = [
+      { id: '', label: 'Auto' },
+      { id: 'low', label: 'Low' },
+      { id: 'medium', label: 'Med' },
+      { id: 'high', label: 'High' },
+      { id: 'max', label: 'Max' },
+    ];
+    const activeEffortIdx = Math.max(0, efforts.findIndex((ef) => ef.id === curEffort));
+
     return el(
       'section',
       { class: 'cas-surface controls-panel', 'aria-label': 'Automation settings' },
@@ -367,6 +404,37 @@
                 },
               },
               m.label,
+            ),
+          ),
+        ),
+      ),
+      el(
+        'div',
+        { class: 'control-row' },
+        el(
+          'div',
+          { class: 'control-copy' },
+          el('span', { class: 'control-title', text: 'Thinking effort' }),
+          el('span', { class: 'control-hint', text: curEffortRaw === 'xhigh' ? 'XHigh (set in Settings)' : 'Auto adapts per model' }),
+        ),
+        el(
+          'div',
+          { class: 'model-seg effort-seg', role: 'group', 'aria-label': 'Default thinking effort' },
+          el('span', { class: 'model-seg-thumb', 'aria-hidden': 'true', style: `transform:translateX(${activeEffortIdx * 100}%)` }),
+          efforts.map((ef) =>
+            el(
+              'button',
+              {
+                type: 'button',
+                class: curEffort === ef.id ? 'active' : '',
+                'aria-pressed': String(curEffort === ef.id),
+                onClick: () => {
+                  state.defaultEffort = ef.id;
+                  render();
+                  host.postMessage({ type: 'setConfig', updates: { defaultEffort: ef.id } });
+                },
+              },
+              ef.label,
             ),
           ),
         ),
@@ -758,7 +826,13 @@
         el('button', { type: 'button', class: 'text-link', onClick: () => cmd('showLog') }, 'Log'),
         el('button', { type: 'button', class: 'text-link', onClick: () => cmd('continuePaused') }, 'Continue paused'),
       ),
-      el('span', { class: 'tnum', text: state.version ? `v${state.version}` : '' }),
+      state.version
+        ? el(
+            'button',
+            { type: 'button', class: 'text-link tnum', title: 'Check for updates', onClick: () => cmd('checkUpdates') },
+            `v${state.version}`,
+          )
+        : null,
     );
   }
 
@@ -766,6 +840,7 @@
     if (!state) return;
     closeMenu();
     const sections = [
+      renderUpdateBanner(),
       renderActivePanel(),
       renderContinuingBanner(),
       renderSignInBanner(),

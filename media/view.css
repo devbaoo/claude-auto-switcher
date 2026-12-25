@@ -555,11 +555,11 @@ button.pill:active {
   line-height: 1.35;
 }
 
-/* Segmented model selector with sliding active pill */
+/* Segmented selector with sliding active pill */
 .model-seg {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--seg-count, 4), 1fr);
   padding: 2px;
   border-radius: var(--cas-radius-sm);
   background: var(--cas-surface-2);
@@ -567,12 +567,16 @@ button.pill:active {
   flex: none;
   min-width: 196px;
 }
+.model-seg.effort-seg {
+  --seg-count: 5;
+  min-width: 215px;
+}
 .model-seg-thumb {
   position: absolute;
   top: 2px;
   bottom: 2px;
   left: 2px;
-  width: calc((100% - 4px) / 4);
+  width: calc((100% - 4px) / var(--seg-count, 4));
   border-radius: 6px;
   background: var(--cas-solid);
   transition: transform 200ms var(--ease-out);

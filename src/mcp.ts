@@ -106,6 +106,15 @@ export const MCP_TOOLS: McpToolDefinition[] = [
             afterSwitch: { type: 'string', enum: ['continue', 'notify', 'none'] },
             continuePrompt: { type: 'string' },
             defaultModel: { type: 'string', description: 'Default Claude Code model alias or ID (e.g. "", "opus", "sonnet", "haiku").' },
+            defaultEffort: {
+              type: 'string',
+              enum: ['', 'low', 'medium', 'high', 'xhigh', 'max'],
+              description: 'Default thinking effort ("" = Auto per model: haiku->low, sonnet->medium, opus->high; or fixed "low" | "medium" | "high" | "xhigh" | "max").',
+            },
+            checkForUpdates: {
+              type: 'boolean',
+              description: 'Check GitHub Releases for newer plugin versions in the background (default: true).',
+            },
             switchLogins: { type: 'boolean' },
             useInTerminals: { type: 'boolean' },
             fallbackCooldownMinutes: { type: 'number', minimum: 1 },
@@ -136,7 +145,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         effort: {
           type: 'string',
           enum: ['low', 'medium', 'high', 'xhigh', 'max'],
-          description: 'Reasoning effort level. Smart defaults when omitted: haiku -> "low", sonnet -> "medium", opus -> "high". Lower saves quota and latency; raise to "xhigh"/"max" for deep architecture or hard bugs.',
+          description: 'Reasoning effort override for this call. Precedence: per-call effort -> plugin defaultEffort setting -> Auto per model (haiku: low, sonnet: medium, opus: high).',
         },
         useMcp: {
           type: 'boolean',
@@ -145,6 +154,11 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         concise: {
           type: 'boolean',
           description: 'Default true: appends a lean senior-engineer prompt and cache-friendly flag to keep output concise and save quota without lowering code quality. Set false for verbose output.',
+        },
+        maxBudgetUsd: {
+          type: 'number',
+          minimum: 0.01,
+          description: 'Optional maximum spend cap in USD (--max-budget-usd) to prevent runaway loops on large tasks.',
         },
         timeoutSeconds: { type: 'number', minimum: 10, maximum: 900, description: 'Timeout per attempt in seconds (default 300).' },
       },

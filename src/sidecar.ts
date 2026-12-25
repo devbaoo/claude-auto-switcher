@@ -194,6 +194,7 @@ export async function executeMcpTool(
           effort: effort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined,
           useMcp: typeof args.useMcp === 'boolean' ? args.useMcp : undefined,
           concise: typeof args.concise === 'boolean' ? args.concise : undefined,
+          maxBudgetUsd: num(args.maxBudgetUsd),
           timeoutSeconds: num(args.timeoutSeconds),
         }),
       );
@@ -226,6 +227,17 @@ function validatePartialConfig(raw: unknown): Partial<PluginConfig> {
   }
   if (o.afterSwitch !== undefined && o.afterSwitch !== 'continue' && o.afterSwitch !== 'notify' && o.afterSwitch !== 'none') {
     throw new Error('afterSwitch must be "continue", "notify", or "none".');
+  }
+  if (
+    o.defaultEffort !== undefined &&
+    o.defaultEffort !== '' &&
+    o.defaultEffort !== 'low' &&
+    o.defaultEffort !== 'medium' &&
+    o.defaultEffort !== 'high' &&
+    o.defaultEffort !== 'xhigh' &&
+    o.defaultEffort !== 'max'
+  ) {
+    throw new Error('defaultEffort must be "", "low", "medium", "high", "xhigh", or "max".');
   }
   if (o.continuePrompt !== undefined && typeof o.continuePrompt !== 'string') {
     throw new Error('continuePrompt must be a string.');

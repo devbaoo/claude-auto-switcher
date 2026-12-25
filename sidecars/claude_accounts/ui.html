@@ -370,6 +370,8 @@
       afterSwitch: 'continue',
       continuePrompt: 'Continue from where you stopped.',
       defaultModel: '',
+      defaultEffort: '',
+      checkForUpdates: true,
       switchLogins: true,
       useInTerminals: true,
       fallbackCooldownMinutes: 60,
@@ -390,6 +392,8 @@
           afterSwitch: String(fd.get('afterSwitch') || 'continue'),
           continuePrompt: String(fd.get('continuePrompt') || '').trim() || 'Continue from where you stopped.',
           defaultModel: String(fd.get('defaultModel') || '').trim(),
+          defaultEffort: String(fd.get('defaultEffort') || '').trim(),
+          checkForUpdates: form.querySelector('[name="checkForUpdates"]').checked,
           switchLogins: form.querySelector('[name="switchLogins"]').checked,
           useInTerminals: form.querySelector('[name="useInTerminals"]').checked,
           fallbackCooldownMinutes: Math.max(1, Number(fd.get('fallbackCooldownMinutes') || 60)),
@@ -439,6 +443,22 @@
       el(
         'div',
         { class: 'cas-field' },
+        el('label', { class: 'cas-field-label', for: 'cfg-defaultEffort', text: 'Thinking effort' }),
+        el(
+          'select',
+          { id: 'cfg-defaultEffort', class: 'cas-select', name: 'defaultEffort' },
+          el('option', { value: '', selected: !cfg.defaultEffort, text: 'Auto (haiku: low · sonnet: medium · opus: high)' }),
+          el('option', { value: 'low', selected: cfg.defaultEffort === 'low', text: 'Low (fastest, lowest quota)' }),
+          el('option', { value: 'medium', selected: cfg.defaultEffort === 'medium', text: 'Medium (balanced)' }),
+          el('option', { value: 'high', selected: cfg.defaultEffort === 'high', text: 'High (deep reasoning)' }),
+          el('option', { value: 'xhigh', selected: cfg.defaultEffort === 'xhigh', text: 'XHigh (very deep reasoning)' }),
+          el('option', { value: 'max', selected: cfg.defaultEffort === 'max', text: 'Max (maximum thinking budget)' }),
+        ),
+        el('div', { class: 'cas-field-hint', text: 'Applied to /opus, /sonnet, /haiku and auto-continue unless overridden per request.' }),
+      ),
+      el(
+        'div',
+        { class: 'cas-field' },
         el('label', { class: 'cas-field-label', for: 'cfg-afterSwitch', text: 'After auto-switch' }),
         el(
           'select',
@@ -465,6 +485,7 @@
       checkRow('switchBackWhenReset', 'Switch back when reset', 'Return to a higher-priority account once its quota resets.', cfg.switchBackWhenReset),
       checkRow('switchLogins', 'Move saved logins for Remote Control', 'Moves saved credentials into ~/.claude/.credentials.json on switch.', cfg.switchLogins),
       checkRow('useInTerminals', 'Sync token to ~/.claude/settings.json', 'Applies active account token to newly started Claude sessions.', cfg.useInTerminals),
+      checkRow('checkForUpdates', 'Check for plugin updates', 'Checks GitHub Releases in the background and notifies when a newer version is available.', cfg.checkForUpdates),
       el(
         'div',
         { class: 'cas-field' },

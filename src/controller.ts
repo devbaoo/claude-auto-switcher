@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { SwitchBroadcast } from './broadcast';
+import { checkForPluginUpdate, DEFAULT_UPDATE_REPO, ReleaseFetcher, UPDATE_CHECK_INTERVAL_MS, UpdateInfo } from './updater';
 import { BusySessions, readTail, turnState } from './busy';
 import { bundledClaudeDir, findClaude, installedClaudeDir, setClaudeFallbackDir } from './claudePath';
 import {
@@ -191,6 +192,7 @@ export interface RunClaudePromptOptions {
   effort?: ClaudeEffortLevel;
   useMcp?: boolean;
   concise?: boolean;
+  maxBudgetUsd?: number;
   timeoutSeconds?: number;
 }
 
@@ -243,6 +245,7 @@ export interface ControllerOptions {
   launchSetupTokenTerminal?: (claudePath: string | undefined) => Promise<boolean>;
   spawnContinue?: (opts: ContinueSessionOptions) => ContinueRunLike;
   runClaudeCli?: ClaudeCliRunner;
+  fetchLatestRelease?: ReleaseFetcher;
 }
 
 function redactAll(text: string): string {
@@ -403,6 +406,11 @@ export class Controller {
   private settingsErrorWarned = false;
   private tickBusy = false;
   private migratedDetectedToken?: string;
+  private updateInfo?: UpdateInfo;
+  private dismissedUpdateVersion?: string;
+  private updateInitTimer?: NodeJS.Timeout;
+  private updateTimer?: NodeJS.Timeout;
+  private readonly fetchLatestReleaseFn?: ReleaseFetcher;
 
   constructor(options: ControllerOptions = {}) {
     this.dataDir = options.dataDir ?? defaultDataDir();
@@ -429,6 +437,7 @@ export class Controller {
     this.launchTerminalFn = options.launchSetupTokenTerminal;
     this.spawnContinueFn = options.spawnContinue;
     this.runClaudeCliFn = options.runClaudeCli;
+    this.fetchLatestReleaseFn = options.fetchLatestRelease;
 
     this.prompts = new PromptQueue(
       () => this.isUiLive(),
@@ -468,6 +477,16 @@ export class Controller {
       this.broadcast.start();
       this.tickTimer = setInterval(() => void this.tick(), TICK_MS);
       this.tickTimer.unref?.();
+      if (this.configStore.get().checkForUpdates) {
+        this.updateInitTimer = setTimeout(() => {
+          if (!this.disposed && this.configStore.get().checkForUpdates) void this.checkForUpdates();
+        }, 5_000);
+        this.updateInitTimer.unref?.();
+        this.updateTimer = setInterval(() => {
+          if (!this.disposed && this.configStore.get().checkForUpdates) void this.checkForUpdates();
+        }, UPDATE_CHECK_INTERVAL_MS);
+        this.updateTimer.unref?.();
+      }
     }
     this.bumpRev();
   }
@@ -476,6 +495,10 @@ export class Controller {
     this.disposed = true;
     clearInterval(this.tickTimer);
     this.tickTimer = undefined;
+    clearTimeout(this.updateInitTimer);
+    this.updateInitTimer = undefined;
+    clearInterval(this.updateTimer);
+    this.updateTimer = undefined;
     this.watcher?.dispose();
     this.watcher = undefined;
     this.broadcast?.dispose();
@@ -541,6 +564,7 @@ export class Controller {
       autoSwitch: cfg.autoSwitch,
       afterSwitch: cfg.afterSwitch,
       defaultModel: cfg.defaultModel,
+      defaultEffort: cfg.defaultEffort,
       signIn: this.activeSignIn?.state,
       usage: { ...state.usage },
       usageLoading: this.usageLoading,
@@ -555,6 +579,10 @@ export class Controller {
       plans,
       loginPlan: this.loginPlan,
       continuing: this.activeContinue?.view,
+      update:
+        this.updateInfo && this.updateInfo.updateAvailable && this.updateInfo.latestVersion !== this.dismissedUpdateVersion
+          ? this.updateInfo
+          : undefined,
     };
     return buildViewPayload(viewState);
   }
@@ -608,8 +636,43 @@ export class Controller {
         limit: payload.loginLimit,
       },
       continuing: payload.continuing,
+      update: this.updateInfo?.updateAvailable ? this.updateInfo : null,
       config: cfg,
     };
+  }
+
+  async checkForUpdates(opts: { notifyIfCurrent?: boolean } = {}): Promise<UpdateInfo | null> {
+    const info = await checkForPluginUpdate({
+      currentVersion: this.version,
+      repo: DEFAULT_UPDATE_REPO,
+      now: this.nowFn,
+      fetcher: this.fetchLatestReleaseFn,
+    });
+    if (!info) {
+      if (opts.notifyIfCurrent) {
+        this.pushToast('warn', 'Could not check for updates right now (offline or GitHub API limit).');
+      }
+      return null;
+    }
+    const prevLatest = this.updateInfo?.latestVersion;
+    this.updateInfo = info;
+    if (info.updateAvailable) {
+      if (opts.notifyIfCurrent) this.dismissedUpdateVersion = undefined;
+      if (prevLatest !== info.latestVersion || opts.notifyIfCurrent) {
+        this.log.info(`Plugin update available: v${info.latestVersion} (current v${info.currentVersion}).`);
+      }
+      this.bumpRev();
+    } else if (opts.notifyIfCurrent) {
+      this.pushToast('info', `Claude Auto Switcher is up to date (v${info.currentVersion}).`);
+    }
+    return info;
+  }
+
+  dismissUpdate(): void {
+    if (this.updateInfo?.latestVersion) {
+      this.dismissedUpdateVersion = this.updateInfo.latestVersion;
+      this.bumpRev();
+    }
   }
 
   getLogs(limit?: number): { lines: string[] } {
@@ -2042,6 +2105,21 @@ export class Controller {
         return { ok: this.stopContinue() };
       case 'claudeAccounts.continuePaused':
         return this.continuePausedSession();
+      case 'claudeAccounts.checkUpdates':
+        return this.checkForUpdates({ notifyIfCurrent: true });
+      case 'claudeAccounts.dismissUpdate':
+        this.dismissUpdate();
+        return { ok: true };
+      case 'claudeAccounts.openRelease': {
+        const url = this.updateInfo?.releaseUrl ?? `https://github.com/${DEFAULT_UPDATE_REPO}/releases/latest`;
+        await this.openUrl(url);
+        return { ok: true, url };
+      }
+      case 'claudeAccounts.copyUpdateCommand': {
+        const text = 'git pull && npm run compile && npm run install-plugin';
+        this.pushEffect({ id: crypto.randomUUID(), type: 'copyFallback', title: 'Update command', text });
+        return { ok: true };
+      }
       case 'claudeAccounts.pick': {
         const accounts = this.accountStore.list();
         const cur = this.currentId();
@@ -2269,8 +2347,21 @@ export class Controller {
   }
 
   private defaultSpawnContinue(opts: ContinueSessionOptions): ContinueRunLike {
-    const model = this.configStore.get().defaultModel.trim();
-    const args = ['--resume', opts.sessionId, '-p', opts.prompt, '--permission-mode', 'bypassPermissions', ...(model ? ['--model', model] : [])];
+    const cfg = this.configStore.get();
+    const model = cfg.defaultModel.trim();
+    const effort = cfg.defaultEffort || undefined;
+    const args = [
+      '--resume',
+      opts.sessionId,
+      '-p',
+      opts.prompt,
+      '--permission-mode',
+      'bypassPermissions',
+      '--no-chrome',
+      '--disable-slash-commands',
+      ...(model ? ['--model', model] : []),
+      ...(effort ? ['--effort', effort] : []),
+    ];
     const child = spawn(opts.claudePath, args, {
       cwd: opts.cwd,
       env: opts.env,
@@ -2319,8 +2410,10 @@ export class Controller {
 
     const model = (opts.model?.trim() || cfg.defaultModel.trim()) || undefined;
     const permissionMode = opts.permissionMode ?? 'bypassPermissions';
+    const configuredEffort = cfg.defaultEffort ? (cfg.defaultEffort as ClaudeEffortLevel) : undefined;
     const effort: ClaudeEffortLevel =
       opts.effort ??
+      configuredEffort ??
       (model && /haiku/i.test(model)
         ? 'low'
         : model && /opus/i.test(model)
@@ -2328,6 +2421,10 @@ export class Controller {
           : 'medium');
     const useMcp = opts.useMcp === true;
     const concise = opts.concise !== false;
+    const maxBudgetUsd =
+      typeof opts.maxBudgetUsd === 'number' && Number.isFinite(opts.maxBudgetUsd) && opts.maxBudgetUsd > 0
+        ? opts.maxBudgetUsd
+        : undefined;
     const timeoutSec = Math.max(10, Math.min(900, opts.timeoutSeconds ?? 300));
     const timeoutMs = timeoutSec * 1000;
     const cwd = this.resolveRunCwd(opts.cwd);
@@ -2341,9 +2438,21 @@ export class Controller {
       const cur = this.currentAccount();
       const accountLabel = cur?.label ?? (this.usingMode() === 'login' ? 'Claude Code /login' : 'External token');
 
-      const args = ['-p', currentPrompt, '--output-format', 'json', '--permission-mode', permissionMode, '--effort', effort];
+      const args = [
+        '-p',
+        currentPrompt,
+        '--output-format',
+        'json',
+        '--permission-mode',
+        permissionMode,
+        '--effort',
+        effort,
+        '--no-chrome',
+        '--disable-slash-commands',
+      ];
       if (model) args.push('--model', model);
       if (!useMcp) args.push('--strict-mcp-config');
+      if (maxBudgetUsd !== undefined) args.push('--max-budget-usd', String(maxBudgetUsd));
       if (concise) {
         args.push(
           '--exclude-dynamic-system-prompt-sections',
