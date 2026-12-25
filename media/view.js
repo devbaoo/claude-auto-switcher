@@ -561,7 +561,7 @@
             if (!a.usageLoginRemote) items.push({ label: 'Enable Remote Control login', icon: 'remote', onClick: () => cmd('loginForRemote', a.id) });
             items.push({ label: 'Remove saved login', icon: 'ban', onClick: () => cmd('usageSignOut', a.id) });
           } else {
-            items.push({ label: 'Save login for Remote Control', icon: 'remote', onClick: () => cmd('usageSignIn', a.id) });
+            items.push({ label: 'Sign in to get Gmail (/login)', icon: 'remote', onClick: () => cmd('usageSignIn', a.id) });
           }
           items.push({ label: a.login ? 'Unlink from /login' : 'Link to /login', icon: 'link', onClick: () => cmd('toggleLogin', a.id) });
           items.push('sep');
@@ -638,7 +638,7 @@
         el(
           'div',
           { class: 'empty-actions' },
-          el('button', { type: 'button', class: 'btn primary', onClick: () => cmd('addBrowser') }, icon('external'), 'Sign in with browser'),
+          el('button', { type: 'button', class: 'btn primary', onClick: () => cmd('usageSignIn') }, icon('external'), 'Sign in with Claude (auto Gmail)'),
           el('button', { type: 'button', class: 'btn secondary', onClick: () => cmd('addPaste') }, icon('key'), 'Paste token'),
         ),
       );

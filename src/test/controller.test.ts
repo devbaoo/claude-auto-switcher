@@ -616,6 +616,69 @@ test('defaultModel syncs to ~/.claude/settings.json and runClaudePrompt fails ov
   }
 });
 
+test('usage_login auto-renames default Account N label to Gmail (with .claude.json fallback) and avoids duplicate rename suggestion', async () => {
+  const dirs = makeDirs('gmail-autoname');
+  fs.writeFileSync(
+    claudeConfigFile(dirs.claudeDir, dirs.homeDir),
+    JSON.stringify({ oauthAccount: { accountUuid: 'u-1', emailAddress: 'first@gmail.com', displayName: 'First' } }),
+  );
+
+  let finishLogin!: () => void;
+  let capturedCfgDir = '';
+  const ctrl = createController(dirs, {
+    loginStatus: async () => ({ loggedIn: true }), // simulates missing email from `claude auth status`
+    readStoredLogin: async () => ({
+      refreshToken: 'rt-2',
+      scopes: [SESSIONS_SCOPE],
+      accountUuid: 'u-2',
+      subscriptionType: 'max',
+    }),
+    createLoginRun: (_storageDir, cfgDir) => {
+      capturedCfgDir = cfgDir;
+      return {
+        url: Promise.resolve('https://claude.ai/oauth?login=2'),
+        done: new Promise<void>((resolve) => {
+          finishLogin = resolve;
+        }),
+        cancel: () => undefined,
+      };
+    },
+  });
+  await ctrl.init({ daemon: false });
+
+  try {
+    await ctrl.addAccountWithToken(TOKEN_A, 'first@gmail.com');
+    ctrl.markUiPolled();
+    const acc2 = await ctrl.addAccountWithToken(TOKEN_B, undefined, { interactive: true });
+    assert.equal(acc2.label, 'Account 2');
+
+    // Interactive rename suggestion must NOT suggest Account 1's already-taken email
+    const poll = ctrl.getPollState(-1);
+    const renameEff = (poll.actions ?? []).find((e) => e.type === 'startRename');
+    assert.ok(renameEff && renameEff.type === 'startRename');
+    assert.equal(renameEff.suggested, undefined);
+
+    // Completing usage_login on Account 2 reads email from .claude.json and auto-renames Account 2 -> second@gmail.com
+    await ctrl.signIn({ kind: 'usage_login', accountId: acc2.id, openBrowser: false });
+    fs.mkdirSync(capturedCfgDir, { recursive: true });
+    fs.writeFileSync(
+      claudeConfigFile(capturedCfgDir, dirs.homeDir),
+      JSON.stringify({ oauthAccount: { accountUuid: 'u-2', emailAddress: 'second@gmail.com' } }),
+    );
+    finishLogin();
+
+    for (let i = 0; i < 40 && ctrl.accountStore.get(acc2.id)?.label === 'Account 2'; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    const updated = ctrl.accountStore.get(acc2.id);
+    assert.equal(updated?.label, 'second@gmail.com');
+    assert.equal(updated?.usageLogin?.email, 'second@gmail.com');
+    assert.equal(updated?.usageLogin?.remote, true);
+  } finally {
+    ctrl.dispose();
+  }
+});
+
 test('removing the currently active account clears its token from settings.json', async () => {
   const dirs = makeDirs('remove-active');
   const ctrl = createController(dirs);

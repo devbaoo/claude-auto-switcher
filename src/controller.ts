@@ -1515,7 +1515,9 @@ export class Controller {
       await this.switchTo(account.id, { reason: 'manual', force: true });
     }
     if (!label?.trim() && (opts.interactive ?? false) && this.isUiLive()) {
-      void this.askName(account.id, this.loginInfo?.email, true);
+      const candidateEmail = this.loginInfo?.email;
+      const suggested = candidateEmail && !nameTakenBy(this.accountStore.list(), candidateEmail, account.id) ? candidateEmail : undefined;
+      void this.askName(account.id, suggested, true);
     }
     return account;
   }
@@ -1673,23 +1675,40 @@ export class Controller {
   private async finishUsageLogin(targetId: string, existing: Account | undefined, cfgDir: string): Promise<void> {
     const stored = await this.readStoredLoginFn(cfgDir).catch(() => null);
     const status = await this.loginStatusFn(cfgDir, this.dataDir).catch(() => undefined);
+    let fileEmail: string | undefined;
+    try {
+      const raw = await fs.promises.readFile(claudeConfigFile(cfgDir, this.homeDir), 'utf8');
+      fileEmail = parseLoginInfo(raw)?.email;
+    } catch {
+      /* no .claude.json in cfgDir */
+    }
+    const email = status?.email || fileEmail;
     const remote = !!stored?.scopes.includes(SESSIONS_SCOPE);
     const usageLogin = {
-      email: status?.email,
+      email,
       uuid: stored?.accountUuid,
       remote,
     };
     if (stored?.subscriptionType) this.accountPlans.set(targetId, stored.subscriptionType);
     if (existing) {
+      const isDefaultLabel = /^Account \d+$/i.test(existing.label.trim());
+      const nextLabel =
+        email && isDefaultLabel && !nameTakenBy(this.accountStore.list(), email, existing.id) ? email : existing.label;
       await this.accountStore.update(existing.id, (a) => {
         a.usageLogin = usageLogin;
+        a.label = nextLabel;
       });
-      this.log.info(`Saved login for "${existing.label}"${status?.email ? ` (${status.email})` : ''}.`);
-      this.pushToast('info', `Saved login for "${existing.label}".`);
+      this.log.info(`Saved login for "${nextLabel}"${email ? ` (${email})` : ''}.`);
+      this.pushToast('info', nextLabel !== existing.label ? `Signed in as ${nextLabel}.` : `Saved login for "${nextLabel}".`);
     } else {
-      const label = status?.email || freeDefaultName(this.accountStore.list());
+      const accounts = this.accountStore.list();
+      const label =
+        email && !nameTakenBy(accounts, email) ? email : freeDefaultName(accounts);
       const created = await this.accountStore.add(label, undefined, { id: targetId, usageLogin });
       this.log.info(`Added account "${created.label}" via Claude login.`);
+      if (this.accountStore.list().length === 1) {
+        await this.switchTo(created.id, { reason: 'manual', force: true });
+      }
       this.pushToast('info', `Added account "${created.label}".`);
     }
     this.bumpRev();
