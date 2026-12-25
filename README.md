@@ -122,11 +122,20 @@ Just write naturally — `mode: "auto"` automatically selects the right engineer
 
 ---
 
-- **Works Even When Antigravity Quota Is 0% (`agy-byom` Local Bridge)** — TailSwap exposes a loopback OpenAI-compatible bridge on `http://127.0.0.1:24189/v1` (`claude-sonnet`, `claude-opus`, `claude-haiku`, configurable via `bridgePort`). Register it once in `agy-byom` to select your Claude CLI accounts directly in Antigravity's native Model picker — zero Antigravity quota used, full TailSwap auto-switch & Ponytail/Review modes included.
+### 4. Optional: Use Directly in Antigravity's Model Picker (0% Antigravity Quota via `agy-byom`)
 
-```bash
-agy-byom add-provider --api openai-compatible --auth none --id tailswap --name "TailSwap Claude" --base-url "http://127.0.0.1:24189/v1" --model "claude-sonnet,claude-opus,claude-haiku" --efforts "low,medium,high,xhigh,max" --default-effort medium --reasoning on --sync
-```
+TailSwap automatically runs a loopback OpenAI-compatible bridge at `http://127.0.0.1:24189/v1` (`bridgePort` in config, `0` to disable). If you also have [agy-byom](https://github.com/minhdevtry/agy-byom) installed, import the ready-made TailSwap provider in one command to get **`Claude Sonnet (TailSwap)`**, **`Claude Opus (TailSwap)`**, and **`Claude Haiku (TailSwap)`** directly inside Antigravity's native Model picker — works even when Antigravity's own quota is at 0%:
+
+- **Windows (PowerShell):**
+  ```powershell
+  $f = "$env:TEMP\tailswap-byom.json"; irm https://devbaoo.github.io/tailswap/agy-byom-tailswap.json -OutFile $f; agy-byom import-config --file $f --mode merge --sync; rm $f
+  ```
+- **macOS / Linux:**
+  ```bash
+  curl -fsSL https://devbaoo.github.io/tailswap/agy-byom-tailswap.json -o /tmp/tailswap-byom.json && agy-byom import-config --file /tmp/tailswap-byom.json --mode merge --sync && rm /tmp/tailswap-byom.json
+  ```
+
+Then click **↻** in Antigravity's Model picker.
 
 ---
 
