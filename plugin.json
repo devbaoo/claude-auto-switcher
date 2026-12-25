@@ -1,7 +1,7 @@
 {
   "name": "claude-auto-switcher",
   "displayName": "Claude Auto Switcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Manage multiple Claude Code CLI accounts, auto-switch on quota limits, auto-continue paused sessions, and run /opus, /sonnet, or /haiku from any Antigravity chat or Remote Control.",
   "logo": "media/logo.svg",
   "homepage": "https://github.com/devbaoo/claude-auto-switcher",
