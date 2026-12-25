@@ -184,6 +184,11 @@ export async function executeMcpTool(
       if (effort !== undefined && !validEfforts.has(effort)) {
         throw new Error(`Invalid effort: ${effort}`);
       }
+      const mode = str(args.mode);
+      const validModes = new Set(['auto', 'build', 'plan', 'review', 'raw']);
+      if (mode !== undefined && !validModes.has(mode)) {
+        throw new Error(`Invalid mode: ${mode}`);
+      }
       return redactValue(
         await controller.runClaudePrompt({
           prompt,
@@ -192,6 +197,7 @@ export async function executeMcpTool(
           sessionId: str(args.sessionId),
           permissionMode: perm as 'bypassPermissions' | 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto' | undefined,
           effort: effort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined,
+          mode: mode as 'auto' | 'build' | 'plan' | 'review' | 'raw' | undefined,
           useMcp: typeof args.useMcp === 'boolean' ? args.useMcp : undefined,
           concise: typeof args.concise === 'boolean' ? args.concise : undefined,
           maxBudgetUsd: num(args.maxBudgetUsd),

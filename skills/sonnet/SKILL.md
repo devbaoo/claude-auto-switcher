@@ -14,6 +14,6 @@ Immediately delegate the user's request (everything after `/sonnet`) to the `cla
 - `permissionMode`: omit for coding/editing/shell tasks (defaults to `bypassPermissions` so commands never stall on prompts); pass `"plan"` for read-only review/analysis requests.
 - `effort`: omit for default `"medium"` (fast & quota-efficient); pass `"low"` for quick edits/questions or `"high"` for complex debugging.
 - `useMcp`: omit (`false` by default — skips external MCP startup & schema token overhead); pass `true` only if the task needs external MCP tools.
-- `concise`: omit (`true` by default — lean senior-engineer mode for compact, high-signal output without lowering code quality).
+- `concise`: omit (`true` by default — automatically applies Ponytail build/plan discipline or read-only Ponytail + Codex adversarial review via `mode: "auto"`).
 
 Return Claude Sonnet's result cleanly to the user without echoing raw tokens.

@@ -2,7 +2,7 @@
   "name": "claude-auto-switcher",
   "displayName": "Claude Auto Switcher",
   "description": "Native Antigravity plugin to manage multiple Claude Code CLI accounts, auto-switch on limits, auto-continue paused sessions, and run /opus, /sonnet, /haiku anywhere (PC & Remote).",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "license": "MIT",
   "homepage": "https://github.com/devbaoo/claude-auto-switcher#readme",
   "repository": {

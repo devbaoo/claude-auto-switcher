@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import { after, test } from 'node:test';
 import * as os from 'os';
 import * as path from 'path';
-import { ContinueSessionOptions, Controller, ControllerOptions } from '../controller';
+import { ContinueSessionOptions, Controller, ControllerOptions, resolvePromptMode } from '../controller';
 import { claudeConfigFile, SESSIONS_SCOPE, StoredLogin, TOKEN_VAR } from '../core';
 import { isNewerVersion } from '../updater';
 import { FileKeyProtector } from '../store';
@@ -910,6 +910,50 @@ test('checkForUpdates detects newer GitHub releases and supports dismiss/re-chec
     // Explicit manual check re-surfaces the banner
     await ctrl.checkForUpdates({ notifyIfCurrent: true });
     assert.equal(ctrl.getViewPayload().update?.latestVersion, '1.0.4');
+  } finally {
+    ctrl.dispose();
+  }
+});
+
+test('resolvePromptMode and runClaudePrompt auto-select Ponytail build/plan and read-only adversarial review modes', async () => {
+  assert.equal(resolvePromptMode('fix bug in store.ts', undefined, true), 'build');
+  assert.equal(resolvePromptMode('lên plan cho tính năng cache', undefined, true), 'plan');
+  assert.equal(resolvePromptMode('review commit cuối giúp tôi', undefined, true), 'review');
+  assert.equal(resolvePromptMode('soát lỗi file mcp.ts', undefined, true), 'review');
+  assert.equal(resolvePromptMode('review this PR', 'build', true), 'build');
+  assert.equal(resolvePromptMode('fix bug', 'raw', true), 'raw');
+  assert.equal(resolvePromptMode('fix bug', undefined, false), 'raw');
+
+  const dirs = makeDirs('prompt-modes');
+  const recorded: string[][] = [];
+  const ctrl = new Controller({
+    dataDir: dirs.dataDir,
+    claudeConfigDir: dirs.claudeDir,
+    homeDir: dirs.homeDir,
+    keyProtector: new FileKeyProtector(),
+    runClaudeCli: async ({ args }) => {
+      recorded.push([...args]);
+      return { stdout: JSON.stringify({ result: 'OK', session_id: 's1', is_error: false }), stderr: '', code: 0 };
+    },
+  });
+  await ctrl.init({ daemon: false });
+  try {
+    await ctrl.addAccountWithToken(TOKEN_A, 'Alpha', { interactive: false });
+
+    await ctrl.runClaudePrompt({ prompt: 'implement feature X', model: 'sonnet', cwd: dirs.dataDir });
+    await ctrl.runClaudePrompt({ prompt: 'lên plan refactor watcher.ts', model: 'opus', cwd: dirs.dataDir });
+    await ctrl.runClaudePrompt({ prompt: 'review last commit', model: 'opus', cwd: dirs.dataDir });
+
+    // 1. build -> bypassPermissions + Ponytail build prompt
+    assert.equal(recorded[0][recorded[0].indexOf('--permission-mode') + 1], 'bypassPermissions');
+    assert.match(recorded[0][recorded[0].indexOf('--append-system-prompt') + 1], /Ponytail senior-dev mode/i);
+
+    // 2. plan -> Ponytail planning prompt
+    assert.match(recorded[1][recorded[1].indexOf('--append-system-prompt') + 1], /Ponytail planning mode/i);
+
+    // 3. review -> auto read-only permissionMode=plan + Adversarial review prompt
+    assert.equal(recorded[2][recorded[2].indexOf('--permission-mode') + 1], 'plan');
+    assert.match(recorded[2][recorded[2].indexOf('--append-system-prompt') + 1], /Adversarial senior code-review mode/i);
   } finally {
     ctrl.dispose();
   }

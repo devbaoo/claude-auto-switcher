@@ -182,6 +182,32 @@ export interface ContinueRunLike {
 }
 
 export type ClaudeEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type ClaudePromptMode = 'auto' | 'build' | 'plan' | 'review' | 'raw';
+
+const PONYTAIL_BUILD_PROMPT =
+  'Ponytail senior-dev mode: solve the entire task with the smallest complete diff. Before editing, read only the touched code and grep callers, tests, fixtures, and exports it affects; check what could break. Reuse existing codebase helpers, stdlib, or installed deps—no unrequested features, abstractions, wrappers, or boilerplate. Fix bug root causes once in shared code. Never cut trust-boundary validation, data-loss error handling, or security. Leave a small test or assert check for non-trivial new logic. Reply concisely in the user language: files changed, verification result, and 1 line noting anything skipped or risky.';
+
+const PONYTAIL_PLAN_PROMPT =
+  'Ponytail planning mode: inspect only relevant files and callers first, then produce the smallest complete plan that solves the core requirement with zero over-engineering or speculative layers. List exact files to touch, root cause or approach, edge cases and risks (data loss, broken callers, security), and verification steps. Reuse existing codebase patterns and stdlib. Skip filler; reply concisely in the user language and end with 1 line on scope deliberately excluded.';
+
+const ADVERSARIAL_REVIEW_PROMPT =
+  'Adversarial senior code-review mode (read-only—do not edit files). Inspect the target diff/files AND connected callers, callees, and tests. Report real issues only: (1) Bugs & edge cases (boundaries, races, time zones, broken callers), (2) Security & data loss, (3) Scale/load bottlenecks, (4) Missing tests on risky logic, (5) Lean/YAGNI bloat. Every finding must cite file:line, a concrete failing scenario, the smallest fix, and impact if skipped—no vague style nits. Group into Must fix / Should fix / Nice to have, number across groups, and end with Verdict (Ship or Fix #...) plus Not checked. Reply concisely in the user language.';
+
+export function resolvePromptMode(
+  prompt: string,
+  mode: ClaudePromptMode | undefined,
+  concise: boolean,
+): 'build' | 'plan' | 'review' | 'raw' {
+  if (!concise || mode === 'raw') return 'raw';
+  if (mode === 'build' || mode === 'plan' || mode === 'review') return mode;
+  if (/\b(review|audit|code[\s-]?review|adversarial|check\s+(this\s+)?(pr|diff|commit|code))\b|đánh\s+giá\s+(code|pr|diff|commit)|soát\s+lỗi/i.test(prompt)) {
+    return 'review';
+  }
+  if (/\b(plan|planning|architect|design\s+(doc|spec|system))\b|lên\s+plan|kế\s+hoạch|thiết\s+kế/i.test(prompt)) {
+    return 'plan';
+  }
+  return 'build';
+}
 
 export interface RunClaudePromptOptions {
   prompt: string;
@@ -190,6 +216,7 @@ export interface RunClaudePromptOptions {
   sessionId?: string;
   permissionMode?: 'bypassPermissions' | 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto';
   effort?: ClaudeEffortLevel;
+  mode?: ClaudePromptMode;
   useMcp?: boolean;
   concise?: boolean;
   maxBudgetUsd?: number;
@@ -2409,7 +2436,9 @@ export class Controller {
     }
 
     const model = (opts.model?.trim() || cfg.defaultModel.trim()) || undefined;
-    const permissionMode = opts.permissionMode ?? 'bypassPermissions';
+    const concise = opts.concise !== false;
+    const resolvedMode = resolvePromptMode(prompt, opts.mode, concise);
+    const permissionMode = opts.permissionMode ?? (resolvedMode === 'review' ? 'plan' : 'bypassPermissions');
     const configuredEffort = cfg.defaultEffort ? (cfg.defaultEffort as ClaudeEffortLevel) : undefined;
     const effort: ClaudeEffortLevel =
       opts.effort ??
@@ -2420,7 +2449,6 @@ export class Controller {
           ? 'high'
           : 'medium');
     const useMcp = opts.useMcp === true;
-    const concise = opts.concise !== false;
     const maxBudgetUsd =
       typeof opts.maxBudgetUsd === 'number' && Number.isFinite(opts.maxBudgetUsd) && opts.maxBudgetUsd > 0
         ? opts.maxBudgetUsd
@@ -2453,12 +2481,14 @@ export class Controller {
       if (model) args.push('--model', model);
       if (!useMcp) args.push('--strict-mcp-config');
       if (maxBudgetUsd !== undefined) args.push('--max-budget-usd', String(maxBudgetUsd));
-      if (concise) {
-        args.push(
-          '--exclude-dynamic-system-prompt-sections',
-          '--append-system-prompt',
-          'Lean senior-engineer mode: make the smallest complete change that fully solves the task with full code quality, edge-case handling, and verification. Prefer targeted file/symbol reads over full-file dumps. Avoid filler, long recaps, and step-by-step narration; return a concise result with key findings, files changed, and verification status.',
-        );
+      if (resolvedMode !== 'raw') {
+        const modePrompt =
+          resolvedMode === 'review'
+            ? ADVERSARIAL_REVIEW_PROMPT
+            : resolvedMode === 'plan'
+              ? PONYTAIL_PLAN_PROMPT
+              : PONYTAIL_BUILD_PROMPT;
+        args.push('--exclude-dynamic-system-prompt-sections', '--append-system-prompt', modePrompt);
       }
       if (sessionId) args.push('--resume', sessionId);
 
@@ -2471,7 +2501,7 @@ export class Controller {
       else delete env.CLAUDE_CODE_OAUTH_TOKEN;
 
       this.log.info(
-        `Running Claude CLI (${model ?? 'default'}, effort=${effort}${useMcp ? '' : ', lean-mcp'}) on "${accountLabel}" (attempt ${attempt}/${maxAttempts}) in ${cwd}.`,
+        `Running Claude CLI (${model ?? 'default'}, effort=${effort}, mode=${resolvedMode}${useMcp ? '' : ', lean-mcp'}) on "${accountLabel}" (attempt ${attempt}/${maxAttempts}) in ${cwd}.`,
       );
       const execRes = this.runClaudeCliFn
         ? await this.runClaudeCliFn({ claudePath, args, cwd, env, timeoutMs })

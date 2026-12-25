@@ -147,6 +147,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           enum: ['low', 'medium', 'high', 'xhigh', 'max'],
           description: 'Reasoning effort override for this call. Precedence: per-call effort -> plugin defaultEffort setting -> Auto per model (haiku: low, sonnet: medium, opus: high).',
         },
+        mode: {
+          type: 'string',
+          enum: ['auto', 'build', 'plan', 'review', 'raw'],
+          description:
+            'Prompt discipline mode (default: "auto"). Auto-detects "review" (Ponytail + Codex adversarial read-only review), "plan" (minimal concrete plan), or "build" (Ponytail smallest complete diff). Pass "raw" for stock Claude output.',
+        },
         useMcp: {
           type: 'boolean',
           description: 'Set true only when the Claude task needs external MCP servers (default: false, passes --strict-mcp-config to skip MCP startup latency and schema token overhead).',

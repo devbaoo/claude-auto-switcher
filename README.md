@@ -26,6 +26,7 @@
 ## Why Use It
 
 - **Save ~25–60% Quota & 3–8s Startup per Run** — `claude_accounts_run` skips unused external MCP servers (`--strict-mcp-config`), Chrome extension hooks (`--no-chrome`), and skill prompt bloat (`--disable-slash-commands`), while pairing adjustable **Thinking effort** (`Auto / Low / Med / High / XHigh / Max`) with a concise prompt and `--exclude-dynamic-system-prompt-sections` for better prompt-cache hits without lowering code quality.
+- **Built-in Ponytail & Adversarial Review Modes (`mode: auto`)** — Automatically applies Ponytail senior-dev discipline (smallest complete diff, grep callers first, zero over-engineering) for coding/planning, and switches to read-only Ponytail + Codex-style adversarial code review (bugs, security, scale, missing tests, YAGNI with concrete `file:line` cases and a `Ship / Fix #` verdict) whenever you ask to review.
 - **Zero-Block Concurrent MCP (~21 ms `/usage`)** — Stdio MCP dispatches requests concurrently, so `/usage` and logs respond immediately even while `/teamwork` runs long Claude tasks in parallel.
 - **Uninterrupted Auto-Switch + Auto-Continue** — Rotates accounts automatically on 5-hour/weekly limits or auth errors and resumes the exact paused session (`claude --resume <sessionId>`) with a 3-retry / 15-min loop breaker.
 - **Works Anywhere (PC & Mobile Remote)** — Trigger `/opus`, `/sonnet`, `/haiku`, `/usage`, or natural language in any chat, `/swarm`, `/teamwork`, or Antigravity Remote Control (`bypassPermissions` default so headless coding/shell tasks never stall).
@@ -71,6 +72,7 @@ Or download the zip from [Releases](https://github.com/devbaoo/claude-auto-switc
 |---|---|---|
 | `model` | Plugin `defaultModel` | `"opus"` (deep/hard), `"sonnet"` (daily coding), `"haiku"` (quick) |
 | `effort` | Plugin `defaultEffort` (default `Auto`: `haiku: low` · `sonnet: medium` · `opus: high`) | `"low"` / `"medium"` / `"high"` / `"xhigh"` / `"max"` per call |
+| `mode` | `"auto"` (detects `build` / `plan` / `review`) | `"build"`, `"plan"`, `"review"`, or `"raw"` (stock Claude output) |
 | `useMcp` | `false` (`--strict-mcp-config`) | `true` only when Claude needs external MCP servers |
 | `concise` | `true` | `false` for verbose explanations |
 | `maxBudgetUsd` | *(unset)* | Optional USD spend cap (`--max-budget-usd`) for large tasks |
