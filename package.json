@@ -1,0 +1,36 @@
+{
+  "name": "claude-auto-switcher",
+  "displayName": "Claude Auto Switcher",
+  "description": "Native Antigravity plugin to manage multiple Claude Code CLI accounts, auto-switch on limits, auto-continue paused sessions, and run /opus, /sonnet, /haiku anywhere (PC & Remote).",
+  "version": "1.0.0",
+  "license": "MIT",
+  "homepage": "https://github.com/devbaoo/claude-auto-switcher#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/devbaoo/claude-auto-switcher.git"
+  },
+  "bugs": {
+    "url": "https://github.com/devbaoo/claude-auto-switcher/issues"
+  },
+  "icon": "media/logo.svg",
+  "keywords": [
+    "antigravity",
+    "antigravity-plugin",
+    "claude",
+    "claude-code",
+    "account-switcher",
+    "auto-switch",
+    "auto-continue",
+    "mcp"
+  ],
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "test": "tsc -p . && node --test \"out/test/*.test.js\"",
+    "install-plugin": "node scripts/install-plugin.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

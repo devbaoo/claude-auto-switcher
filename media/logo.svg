@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="plate" x1="28" y1="20" x2="228" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1E24"/>
+      <stop offset="48%" stop-color="#101014"/>
+      <stop offset="100%" stop-color="#070709"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="36" y1="24" x2="220" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="128" cy="128" r="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bladeTop" x1="68" y1="74" x2="188" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A1A1AA"/>
+      <stop offset="60%" stop-color="#F4F4F5"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="bladeBot" x1="188" y1="182" x2="68" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#71717A"/>
+      <stop offset="65%" stop-color="#D4D4D8"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 10% safe margin baked in for Antigravity cards & GitHub README -->
+  <rect x="24" y="24" width="208" height="208" rx="52" fill="url(#plate)"/>
+  <rect x="25.5" y="25.5" width="205" height="205" rx="50.5" stroke="url(#bevel)" stroke-width="2.5"/>
+
+  <!-- Subtle radial depth glow -->
+  <circle cx="128" cy="128" r="72" fill="url(#halo)"/>
+
+  <!-- Precision architectural orbit ring -->
+  <circle cx="128" cy="128" r="56" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+
+  <!-- Upper sculpted relay arc + arrowhead -->
+  <path d="M74 118 A55 55 0 0 1 174 88" stroke="url(#bladeTop)" stroke-width="13" stroke-linecap="round"/>
+  <path d="M161 73 L184 89 L160 101" stroke="#FFFFFF" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Lower sculpted relay arc + arrowhead -->
+  <path d="M182 138 A55 55 0 0 1 82 168" stroke="url(#bladeBot)" stroke-width="13" stroke-linecap="round"/>
+  <path d="M95 183 L72 167 L96 155" stroke="#E4E4E7" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Center kinetic 4-point diamond spark -->
+  <path d="M128 96 C131 114 142 125 160 128 C142 131 131 142 128 160 C125 142 114 131 96 128 C114 125 125 114 128 96 Z" fill="#FFFFFF"/>
+  <circle cx="128" cy="128" r="6.5" fill="#0A0A0D"/>
+</svg>

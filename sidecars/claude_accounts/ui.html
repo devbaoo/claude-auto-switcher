@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Accounts</title>
+<script src="/preload.js"></script>
+<link rel="stylesheet" href="/media/view.css">
+</head>
+<body>
+<header class="cas-header" aria-label="Claude Accounts header">
+  <div class="cas-brand">
+    <img class="cas-logo" src="/media/logo.svg" alt="">
+    <span class="cas-brand-title">Claude Accounts</span>
+  </div>
+  <div id="cas-toolbar" class="cas-toolbar" aria-label="Quick actions"></div>
+</header>
+
+<main id="app"></main>
+<div id="cas-overlays"></div>
+<div id="cas-toasts" class="cas-toasts" aria-live="polite"></div>
+
+<script>
+(function () {
+  const toolbarEl = document.getElementById('cas-toolbar');
+  const overlaysEl = document.getElementById('cas-overlays');
+  const toastsEl = document.getElementById('cas-toasts');
+
+  let uiState = null;
+  let lastState = null;
+  let lastConfig = null;
+  let currentRev = -1;
+  let pollInFlight = false;
+  let pendingPrompt = null;
+  let workspaceUris = [];
+
+  let settingsOpen = false;
+  let logsOpen = false;
+  let logTimer = null;
+  let clipboardModal = null;
+
+  const activeToasts = new Map();
+  const seenEffects = new Set();
+
+  const SVG = (body) =>
+    '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    body +
+    '</svg>';
+  const TB_ICONS = {
+    prev: SVG('<path d="M10 3.5 5.5 8 10 12.5"/>'),
+    next: SVG('<path d="M6 3.5 10.5 8 6 12.5"/>'),
+    limit: SVG('<path d="M3 8h7M8 5l3 3-3 3M13 3.5v9"/>'),
+    refresh: SVG('<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/>'),
+    gear: SVG('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4"/>'),
+    loader:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">' +
+      '<circle class="loader-track" cx="8" cy="8" r="5.5"/><circle class="loader-arc" cx="8" cy="8" r="5.5" pathLength="100"/></svg>',
+    close: SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'),
+  };
+
+  function el(tag, props, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k === 'html') node.innerHTML = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2).toLowerCase(), v);
+      else node.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const c of children.flat(Infinity)) {
+      if (c === null || c === undefined || c === false) continue;
+      node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return node;
+  }
+
+  function tbIcon(name) {
+    return el('span', { class: 'icon' + (name === 'loader' ? ' icon-loader' : ''), 'aria-hidden': 'true', html: TB_ICONS[name] });
+  }
+
+  function syncThemeContrast(bgHex) {
+    if (typeof bgHex !== 'string') return;
+    const m = bgHex.trim().match(/^#([0-9a-f]{6})$/i);
+    if (!m) return;
+    const n = parseInt(m[1], 16);
+    const dark = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 128;
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'theme-change') {
+      const vars = event.data.payload && event.data.payload.cssVariables;
+      if (vars && vars['--background']) syncThemeContrast(vars['--background']);
+    }
+  });
+  queueMicrotask(() => {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--background');
+    if (bg) syncThemeContrast(bg);
+  });
+
+  if (window.sidecar) {
+    if (typeof window.sidecar.getWorkspaceUris === 'function') {
+      window.sidecar.getWorkspaceUris().then((uris) => {
+        if (Array.isArray(uris)) workspaceUris = uris;
+      }).catch(() => {});
+    }
+    if (typeof window.sidecar.onWorkspaceChange === 'function') {
+      window.sidecar.onWorkspaceChange((uris) => {
+        if (Array.isArray(uris)) workspaceUris = uris;
+      });
+    }
+  }
+
+  async function api(path, method = 'GET', body) {
+    const opts = {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    };
+    let res;
+    if (window.sidecar && typeof window.sidecar.fetch === 'function') {
+      res = await window.sidecar.fetch(path, opts);
+    } else {
+      const tok = new URLSearchParams(location.search).get('token');
+      const sep = path.includes('?') ? '&' : '?';
+      res = await fetch(path + (tok ? sep + 'token=' + encodeURIComponent(tok) : ''), opts);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+    return data;
+  }
+
+  function openExternalUrl(url) {
+    if (!url) return;
+    if (window.sidecar && window.sidecar.ui && typeof window.sidecar.ui.openExternal === 'function') {
+      window.sidecar.ui.openExternal(url);
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  function showToast(toast) {
+    const id = toast.id || ('local-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+    if (activeToasts.has(id)) return;
+    const tone = toast.tone || toast.level || 'info';
+    const message = toast.message || toast.text || '';
+    if (!message) return;
+    const entry = { id, tone, message, actions: Array.isArray(toast.actions) ? toast.actions : [] };
+    activeToasts.set(id, entry);
+    renderToasts();
+    setTimeout(() => dismissToast(id), entry.actions.length ? 12000 : 5500);
+  }
+
+  function dismissToast(id) {
+    if (!activeToasts.delete(id)) return;
+    renderToasts();
+  }
+
+  function renderToasts() {
+    toastsEl.replaceChildren(
+      ...Array.from(activeToasts.values()).map((t) =>
+        el(
+          'div',
+          { class: 'cas-toast ' + (t.tone === 'warning' || t.tone === 'warn' ? 'warn' : t.tone === 'error' || t.tone === 'err' ? 'err' : ''), role: 'status' },
+          el(
+            'div',
+            { class: 'cas-toast-top' },
+            el('div', { class: 'cas-toast-msg', text: t.message }),
+            el('button', { type: 'button', class: 'icon-btn', title: 'Dismiss', 'aria-label': 'Dismiss', onClick: () => dismissToast(t.id) }, tbIcon('close')),
+          ),
+          t.actions.length
+            ? el(
+                'div',
+                { class: 'cas-toast-actions' },
+                t.actions.map((act) => {
+                  const label = typeof act === 'string' ? act : act.label || act.title || 'OK';
+                  return el(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'btn xs secondary',
+                      onClick: () => {
+                        dismissToast(t.id);
+                        if (typeof act === 'object' && act.command) sendMessage({ type: 'command', command: act.command, id: act.id });
+                        else if (typeof act === 'object' && act.promptId) respondPrompt(act.promptId, act.action || label, label);
+                        else sendMessage({ type: 'command', command: label });
+                      },
+                    },
+                    label,
+                  );
+                }),
+              )
+            : null,
+        ),
+      ),
+    );
+  }
+
+  function renderToolbar() {
+    const accounts = lastState && Array.isArray(lastState.accounts) ? lastState.accounts : [];
+    const hasAccounts = accounts.length > 0;
+    const loading = !!(lastState && lastState.usageLoading);
+    const buttons = [
+      hasAccounts
+        ? el('button', { type: 'button', class: 'icon-btn', title: 'Previous account (Ctrl+Alt+[)', 'aria-label': 'Previous account', onClick: () => sendMessage({ type: 'command', command: 'previous' }) }, tbIcon('prev'))
+        : null,
+      hasAccounts
+        ? el('button', { type: 'button', class: 'icon-btn', title: 'Next account (Ctrl+Alt+])', 'aria-label': 'Next account', onClick: () => sendMessage({ type: 'command', command: 'next' }) }, tbIcon('next'))
+        : null,
+      hasAccounts
+        ? el('button', { type: 'button', class: 'icon-btn', title: 'Mark out of usage & switch', 'aria-label': 'Mark out of usage and switch', onClick: () => sendMessage({ type: 'command', command: 'markLimited' }) }, tbIcon('limit'))
+        : null,
+      el('button', { type: 'button', class: 'icon-btn', title: loading ? 'Checking usage…' : 'Refresh usage', 'aria-label': 'Refresh usage', disabled: loading, onClick: () => sendMessage({ type: 'command', command: 'refreshUsage' }) }, tbIcon(loading ? 'loader' : 'refresh')),
+      el('button', { type: 'button', class: 'icon-btn', title: 'Settings', 'aria-label': 'Settings', onClick: () => openSettingsModal() }, tbIcon('gear')),
+    ].filter(Boolean);
+    toolbarEl.replaceChildren(...buttons);
+  }
+
+  function dispatchViewMessage(data) {
+    window.dispatchEvent(new MessageEvent('message', { data }));
+  }
+
+  async function sendMessage(msg) {
+    try {
+      await api('/api/message', 'POST', { ...msg, workspaceUris });
+      await pollState(true);
+    } catch (err) {
+      showToast({ tone: 'err', message: err && err.message ? err.message : 'Request failed' });
+    }
+  }
+
+  async function respondPrompt(id, action, value) {
+    pendingPrompt = null;
+    renderOverlays();
+    try {
+      await api('/api/prompt', 'POST', { id, action, value });
+      await pollState(true);
+    } catch (err) {
+      showToast({ tone: 'err', message: err && err.message ? err.message : 'Prompt submission failed' });
+    }
+  }
+
+  function handleEffect(ef) {
+    if (!ef || typeof ef !== 'object') return;
+    if (ef.id) {
+      if (seenEffects.has(ef.id)) return;
+      seenEffects.add(ef.id);
+      if (seenEffects.size > 200) seenEffects.delete(seenEffects.values().next().value);
+    }
+    if (ef.type === 'startRename' && typeof ef.id === 'string') {
+      dispatchViewMessage({ type: 'startRename', id: ef.id, fresh: ef.fresh === true, suggested: ef.suggested });
+    } else if (ef.type === 'openExternal' && typeof ef.url === 'string') {
+      openExternalUrl(ef.url);
+    } else if (ef.type === 'copyFallback') {
+      const text = ef.text || ef.url || '';
+      if (!text) return;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(
+          () => showToast({ tone: 'info', message: 'Copied to clipboard.' }),
+          () => {
+            clipboardModal = { title: ef.title || 'Copy link', value: text };
+            renderOverlays();
+          },
+        );
+      } else {
+        clipboardModal = { title: ef.title || 'Copy link', value: text };
+        renderOverlays();
+      }
+    } else if (ef.type === 'openSettings') {
+      openSettingsModal();
+    } else if (ef.type === 'openLogs' || ef.type === 'showLog') {
+      openLogsModal();
+    }
+  }
+
+  async function pollState(force = false) {
+    if (pollInFlight && !force) return;
+    pollInFlight = true;
+    try {
+      const revParam = force ? -1 : currentRev;
+      const data = await api('/api/state?rev=' + encodeURIComponent(String(revParam)), 'GET');
+      if (typeof data.rev === 'number') currentRev = data.rev;
+      if (data.config) lastConfig = data.config;
+      if (data.state && (data.changed || force || !lastState)) {
+        lastState = data.state;
+        dispatchViewMessage({ type: 'state', state: data.state });
+        renderToolbar();
+      }
+      if ('pendingPrompt' in data) {
+        const nextId = data.pendingPrompt ? data.pendingPrompt.id : null;
+        const prevId = pendingPrompt ? pendingPrompt.id : null;
+        if (nextId !== prevId) {
+          pendingPrompt = data.pendingPrompt || null;
+          renderOverlays();
+        }
+      }
+      if (Array.isArray(data.toasts)) {
+        for (const t of data.toasts) showToast(t);
+      }
+      if (Array.isArray(data.actions)) {
+        for (const ef of data.actions) handleEffect(ef);
+      }
+    } catch {
+      /* transient error */
+    } finally {
+      pollInFlight = false;
+    }
+  }
+
+  function openSettingsModal() {
+    settingsOpen = true;
+    logsOpen = false;
+    stopLogPolling();
+    renderOverlays();
+  }
+
+  function closeSettingsModal() {
+    settingsOpen = false;
+    renderOverlays();
+  }
+
+  async function fetchLogs() {
+    try {
+      const data = await api('/api/logs', 'GET');
+      const pre = document.getElementById('cas-log-pre');
+      if (!pre) return;
+      const lines = data.lines || [];
+      const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
+      pre.textContent = lines.length ? lines.join('\n') : '(No log entries yet.)';
+      if (nearBottom) pre.scrollTop = pre.scrollHeight;
+    } catch (err) {
+      const pre = document.getElementById('cas-log-pre');
+      if (pre) pre.textContent = 'Failed to load logs: ' + (err && err.message ? err.message : 'unknown error');
+    }
+  }
+
+  function startLogPolling() {
+    stopLogPolling();
+    logTimer = setInterval(fetchLogs, 1500);
+  }
+
+  function stopLogPolling() {
+    if (logTimer !== null) {
+      clearInterval(logTimer);
+      logTimer = null;
+    }
+  }
+
+  function openLogsModal() {
+    logsOpen = true;
+    settingsOpen = false;
+    renderOverlays();
+    fetchLogs();
+    startLogPolling();
+  }
+
+  function closeLogsModal() {
+    logsOpen = false;
+    stopLogPolling();
+    renderOverlays();
+  }
+
+  function buildSettingsModal() {
+    const cfg = {
+      autoSwitch: true,
+      switchAtPercent: 0,
+      switchOnAuthError: true,
+      switchBackWhenReset: true,
+      afterSwitch: 'continue',
+      continuePrompt: 'Continue from where you stopped.',
+      defaultModel: '',
+      switchLogins: true,
+      useInTerminals: true,
+      fallbackCooldownMinutes: 60,
+      projectsDir: '',
+      ...(lastConfig || {}),
+    };
+
+    const form = el('form', {
+      class: 'cas-modal-body',
+      onSubmit: async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const updates = {
+          autoSwitch: form.querySelector('[name="autoSwitch"]').checked,
+          switchAtPercent: Math.max(0, Math.min(100, Number(fd.get('switchAtPercent') || 0))),
+          switchOnAuthError: form.querySelector('[name="switchOnAuthError"]').checked,
+          switchBackWhenReset: form.querySelector('[name="switchBackWhenReset"]').checked,
+          afterSwitch: String(fd.get('afterSwitch') || 'continue'),
+          continuePrompt: String(fd.get('continuePrompt') || '').trim() || 'Continue from where you stopped.',
+          defaultModel: String(fd.get('defaultModel') || '').trim(),
+          switchLogins: form.querySelector('[name="switchLogins"]').checked,
+          useInTerminals: form.querySelector('[name="useInTerminals"]').checked,
+          fallbackCooldownMinutes: Math.max(1, Number(fd.get('fallbackCooldownMinutes') || 60)),
+          projectsDir: String(fd.get('projectsDir') || '').trim(),
+        };
+        try {
+          const res = await api('/api/config', 'POST', updates);
+          if (res.config) lastConfig = res.config;
+          closeSettingsModal();
+          showToast({ tone: 'info', message: 'Settings saved.' });
+          await pollState(true);
+        } catch (err) {
+          showToast({ tone: 'err', message: err && err.message ? err.message : 'Failed to save settings' });
+        }
+      },
+    });
+
+    const checkRow = (name, label, hint, checked) =>
+      el(
+        'div',
+        { class: 'cas-field' },
+        el(
+          'div',
+          { class: 'cas-field-row' },
+          el('label', { class: 'cas-field-label', for: 'cfg-' + name, text: label }),
+          el('input', { id: 'cfg-' + name, name, type: 'checkbox', checked: !!checked }),
+        ),
+        hint ? el('div', { class: 'cas-field-hint', text: hint }) : null,
+      );
+
+    form.append(
+      checkRow('autoSwitch', 'Auto-switch on usage limit', 'Switch to the next enabled account when the active one hits a limit.', cfg.autoSwitch),
+      el(
+        'div',
+        { class: 'cas-field' },
+        el('label', { class: 'cas-field-label', for: 'cfg-defaultModel', text: 'Default Claude Code model' }),
+        el(
+          'select',
+          { id: 'cfg-defaultModel', class: 'cas-select', name: 'defaultModel' },
+          el('option', { value: '', selected: !cfg.defaultModel, text: 'Auto (Claude Code default)' }),
+          el('option', { value: 'opus', selected: cfg.defaultModel === 'opus', text: 'Opus' }),
+          el('option', { value: 'sonnet', selected: cfg.defaultModel === 'sonnet', text: 'Sonnet' }),
+          el('option', { value: 'haiku', selected: cfg.defaultModel === 'haiku', text: 'Haiku' }),
+        ),
+        el('div', { class: 'cas-field-hint', text: 'Synced to ~/.claude/settings.json and used by claude_accounts_run when model is omitted.' }),
+      ),
+      el(
+        'div',
+        { class: 'cas-field' },
+        el('label', { class: 'cas-field-label', for: 'cfg-afterSwitch', text: 'After auto-switch' }),
+        el(
+          'select',
+          { id: 'cfg-afterSwitch', class: 'cas-select', name: 'afterSwitch' },
+          el('option', { value: 'continue', selected: cfg.afterSwitch === 'continue', text: 'Auto-continue paused session & notify' }),
+          el('option', { value: 'notify', selected: cfg.afterSwitch === 'notify', text: 'Notify only' }),
+          el('option', { value: 'none', selected: cfg.afterSwitch === 'none', text: 'Silent (do nothing)' }),
+        ),
+        el('div', { class: 'cas-field-hint', text: 'Resumes the paused Claude Code session automatically using the newly switched account.' }),
+      ),
+      el(
+        'div',
+        { class: 'cas-field' },
+        el('label', { class: 'cas-field-label', for: 'cfg-continuePrompt', text: 'Auto-continue prompt' }),
+        el('input', { id: 'cfg-continuePrompt', class: 'cas-input', name: 'continuePrompt', type: 'text', value: cfg.continuePrompt }),
+      ),
+      el(
+        'div',
+        { class: 'cas-field' },
+        el('label', { class: 'cas-field-label', for: 'cfg-switchAtPercent', text: 'Switch early at usage % (0 = off)' }),
+        el('input', { id: 'cfg-switchAtPercent', class: 'cas-input', name: 'switchAtPercent', type: 'number', min: '0', max: '100', value: String(cfg.switchAtPercent) }),
+      ),
+      checkRow('switchOnAuthError', 'Switch on rejected token', 'Auto-switch if Claude Code reports authentication_failed.', cfg.switchOnAuthError),
+      checkRow('switchBackWhenReset', 'Switch back when reset', 'Return to a higher-priority account once its quota resets.', cfg.switchBackWhenReset),
+      checkRow('switchLogins', 'Move saved logins for Remote Control', 'Moves saved credentials into ~/.claude/.credentials.json on switch.', cfg.switchLogins),
+      checkRow('useInTerminals', 'Sync token to ~/.claude/settings.json', 'Applies active account token to newly started Claude sessions.', cfg.useInTerminals),
+      el(
+        'div',
+        { class: 'cas-field' },
+        el('label', { class: 'cas-field-label', for: 'cfg-fallbackCooldownMinutes', text: 'Fallback cooldown (minutes)' }),
+        el('input', { id: 'cfg-fallbackCooldownMinutes', class: 'cas-input', name: 'fallbackCooldownMinutes', type: 'number', min: '1', value: String(cfg.fallbackCooldownMinutes) }),
+      ),
+      el(
+        'div',
+        { class: 'cas-field' },
+        el('label', { class: 'cas-field-label', for: 'cfg-projectsDir', text: 'Claude transcripts directory (optional)' }),
+        el('input', { id: 'cfg-projectsDir', class: 'cas-input mono', name: 'projectsDir', type: 'text', placeholder: '<CLAUDE_CONFIG_DIR or ~/.claude>/projects', value: cfg.projectsDir || '' }),
+      ),
+      el(
+        'div',
+        { class: 'cas-tools-row' },
+        el('button', { type: 'button', class: 'btn xs secondary', onClick: () => { closeSettingsModal(); sendMessage({ type: 'command', command: 'importCurrent' }); } }, 'Import token in use'),
+        el('button', { type: 'button', class: 'btn xs secondary', onClick: () => { closeSettingsModal(); sendMessage({ type: 'command', command: 'runSetupToken' }); } }, 'Run setup-token'),
+      ),
+    );
+
+    const submitBtn = el('button', { type: 'button', class: 'btn primary', onClick: () => form.requestSubmit() }, 'Save');
+    return el(
+      'div',
+      { class: 'cas-overlay', onClick: (e) => { if (e.target === e.currentTarget) closeSettingsModal(); } },
+      el(
+        'div',
+        { class: 'cas-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings' },
+        el('div', { class: 'cas-modal-head' }, el('span', { class: 'cas-modal-title', text: 'Settings' }), el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onClick: closeSettingsModal }, tbIcon('close'))),
+        form,
+        el('div', { class: 'cas-modal-foot' }, el('button', { type: 'button', class: 'btn secondary', onClick: closeSettingsModal }, 'Cancel'), submitBtn),
+      ),
+    );
+  }
+
+  function buildLogsModal() {
+    return el(
+      'div',
+      { class: 'cas-overlay', onClick: (e) => { if (e.target === e.currentTarget) closeLogsModal(); } },
+      el(
+        'div',
+        { class: 'cas-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Plugin Log' },
+        el('div', { class: 'cas-modal-head' }, el('span', { class: 'cas-modal-title', text: 'Activity Log' }), el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onClick: closeLogsModal }, tbIcon('close'))),
+        el('div', { class: 'cas-modal-body' }, el('pre', { id: 'cas-log-pre', class: 'cas-log-pre', text: 'Loading logs…' })),
+        el(
+          'div',
+          { class: 'cas-modal-foot' },
+          el('button', { type: 'button', class: 'btn secondary', onClick: fetchLogs }, 'Refresh'),
+          el('button', { type: 'button', class: 'btn primary', onClick: closeLogsModal }, 'Done'),
+        ),
+      ),
+    );
+  }
+
+  function buildPromptModal(p) {
+    const cancel = () => respondPrompt(p.id, 'cancel');
+    const body = el('div', { class: 'cas-modal-body' });
+    const foot = el('div', { class: 'cas-modal-foot' });
+
+    if (p.message) body.append(el('div', { class: 'cas-field-hint', style: 'font-size:12.5px;color:var(--cas-fg);', text: p.message }));
+
+    if (p.kind === 'input') {
+      const inp = el('input', {
+        class: 'cas-input' + (p.password ? ' mono' : ''),
+        type: p.password ? 'password' : 'text',
+        placeholder: p.placeholder || '',
+        value: p.value || '',
+        onKeydown: (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            respondPrompt(p.id, 'submit', inp.value);
+          }
+        },
+      });
+      body.append(inp);
+      foot.append(
+        el('button', { type: 'button', class: 'btn secondary', onClick: cancel }, p.cancelLabel || 'Cancel'),
+        el('button', { type: 'button', class: 'btn primary', onClick: () => respondPrompt(p.id, 'submit', inp.value) }, p.submitLabel || 'Confirm'),
+      );
+      queueMicrotask(() => inp.focus());
+    } else if (p.kind === 'pick') {
+      body.append(
+        el(
+          'div',
+          { class: 'cas-pick-list' },
+          (p.items || []).map((it) => {
+            const label = typeof it === 'string' ? it : it.label;
+            const desc = typeof it === 'object' ? it.description : '';
+            const val = typeof it === 'string' ? it : (it.value ?? it.id ?? it.label);
+            return el(
+              'button',
+              { type: 'button', class: 'cas-pick-item', onClick: () => respondPrompt(p.id, 'pick', val) },
+              el('span', { class: 'cas-pick-label', text: label }),
+              desc ? el('span', { class: 'cas-pick-desc', text: desc }) : null,
+            );
+          }),
+        ),
+      );
+      foot.append(el('button', { type: 'button', class: 'btn secondary', onClick: cancel }, p.cancelLabel || 'Cancel'));
+    } else {
+      foot.append(el('button', { type: 'button', class: 'btn secondary', onClick: cancel }, p.cancelLabel || 'Cancel'));
+      for (const b of p.buttons || ['OK']) {
+        const label = typeof b === 'string' ? b : b.label;
+        const val = typeof b === 'string' ? b : (b.value ?? b.action ?? b.label);
+        foot.append(el('button', { type: 'button', class: 'btn primary', onClick: () => respondPrompt(p.id, 'confirm', val) }, label));
+      }
+    }
+
+    return el(
+      'div',
+      { class: 'cas-overlay', onClick: (e) => { if (e.target === e.currentTarget) cancel(); } },
+      el(
+        'div',
+        { class: 'cas-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': p.title || 'Prompt' },
+        el('div', { class: 'cas-modal-head' }, el('span', { class: 'cas-modal-title', text: p.title || 'Confirm' }), el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onClick: cancel }, tbIcon('close'))),
+        body,
+        foot,
+      ),
+    );
+  }
+
+  function buildClipboardModal(modal) {
+    const inp = el('input', { class: 'cas-input mono', type: 'text', readonly: true, value: modal.value || '' });
+    queueMicrotask(() => { inp.focus(); inp.select(); });
+    return el(
+      'div',
+      { class: 'cas-overlay', onClick: (e) => { if (e.target === e.currentTarget) { clipboardModal = null; renderOverlays(); } } },
+      el(
+        'div',
+        { class: 'cas-modal', role: 'dialog', 'aria-modal': 'true' },
+        el('div', { class: 'cas-modal-head' }, el('span', { class: 'cas-modal-title', text: modal.title }), el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onClick: () => { clipboardModal = null; renderOverlays(); } }, tbIcon('close'))),
+        el('div', { class: 'cas-modal-body' }, el('div', { class: 'cas-field-hint', text: 'Select and copy the text below:' }), inp),
+        el('div', { class: 'cas-modal-foot' }, el('button', { type: 'button', class: 'btn primary', onClick: () => { clipboardModal = null; renderOverlays(); } }, 'Done')),
+      ),
+    );
+  }
+
+  function renderOverlays() {
+    const nodes = [];
+    if (settingsOpen) nodes.push(buildSettingsModal());
+    if (logsOpen) nodes.push(buildLogsModal());
+    if (clipboardModal) nodes.push(buildClipboardModal(clipboardModal));
+    if (pendingPrompt) nodes.push(buildPromptModal(pendingPrompt));
+    overlaysEl.replaceChildren(...nodes);
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (pendingPrompt) respondPrompt(pendingPrompt.id, 'cancel');
+      else if (clipboardModal) { clipboardModal = null; renderOverlays(); }
+      else if (logsOpen) closeLogsModal();
+      else if (settingsOpen) closeSettingsModal();
+      return;
+    }
+    if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey) {
+      if (e.key === ']') {
+        e.preventDefault();
+        sendMessage({ type: 'command', command: 'next' });
+      } else if (e.key === '[') {
+        e.preventDefault();
+        sendMessage({ type: 'command', command: 'previous' });
+      }
+    }
+  });
+
+  window.acquireVsCodeApi = function () {
+    return {
+      postMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'command' && msg.command === 'settings') {
+          openSettingsModal();
+          return;
+        }
+        if (msg.type === 'command' && msg.command === 'showLog') {
+          openLogsModal();
+          return;
+        }
+        if (msg.type === 'setConfig' && msg.updates && typeof msg.updates === 'object') {
+          api('/api/config', 'POST', msg.updates)
+            .then((res) => {
+              if (res.config) lastConfig = res.config;
+              return pollState(true);
+            })
+            .catch((err) => showToast({ tone: 'err', message: err && err.message ? err.message : 'Failed to update setting' }));
+          return;
+        }
+        sendMessage(msg);
+      },
+      getState() { return uiState; },
+      setState(s) { uiState = s; },
+    };
+  };
+
+  renderToolbar();
+  setInterval(() => pollState(false), 1200);
+})();
+</script>
+<script src="/media/view.js"></script>
+</body>
+</html>
