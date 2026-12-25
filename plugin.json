@@ -1,7 +1,7 @@
 {
   "name": "claude-auto-switcher",
   "displayName": "TailSwap",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "TailSwap — Multi-account Claude Code CLI switcher for Antigravity with auto-switch, auto-continue, lean Ponytail/Review modes, and /opus, /sonnet, /haiku, /usage anywhere.",
   "logo": "media/logo.svg",
   "homepage": "https://devbaoo.github.io/tailswap/",

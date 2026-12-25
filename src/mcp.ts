@@ -115,6 +115,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
               type: 'boolean',
               description: 'Check GitHub Releases for newer plugin versions in the background (default: true).',
             },
+            bridgePort: {
+              type: 'number',
+              minimum: 0,
+              maximum: 65535,
+              description: 'Loopback port for TailSwap OpenAI-compatible bridge (default: 24189, 0 = disabled) used by agy-byom.',
+            },
             switchLogins: { type: 'boolean' },
             useInTerminals: { type: 'boolean' },
             fallbackCooldownMinutes: { type: 'number', minimum: 1 },

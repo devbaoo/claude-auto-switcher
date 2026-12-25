@@ -8,6 +8,7 @@ import * as path from 'path';
 import { PassThrough } from 'stream';
 import { promisify } from 'util';
 import * as vm from 'vm';
+import { startOpenAiBridge } from '../bridge';
 import { Controller, ControllerOptions } from '../controller';
 import { dispatchMcpTool, startStdioMcpServer } from '../mcp';
 import { createSidecarRoutes, startIpcServer } from '../sidecar';
@@ -709,5 +710,86 @@ test('dispatchMcpTool does not spawn duplicate fallback claude_accounts_run when
     assert.equal(fallbackRuns, 0, 'Must never spawn a duplicate fallback run after IPC already accepted the request');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('startOpenAiBridge serves /v1/models and /v1/chat/completions (JSON & SSE) with effort and cwd forwarding', async () => {
+  const dirs = makeDirs('openai-bridge');
+  const seenCalls: Array<{ args: string[]; cwd: string }> = [];
+  const ctrl = new Controller({
+    dataDir: dirs.dataDir,
+    claudeConfigDir: dirs.claudeDir,
+    homeDir: dirs.homeDir,
+    keyProtector: new FileKeyProtector(),
+    runClaudeCli: async ({ args, cwd }) => {
+      seenCalls.push({ args: [...args], cwd });
+      return { stdout: JSON.stringify({ result: 'Bridge reply OK', session_id: 'bs1', is_error: false }), stderr: '', code: 0 };
+    },
+  });
+  await ctrl.init({ daemon: false });
+  await ctrl.addAccountWithToken(TOKEN_1, 'Alpha', { interactive: false });
+  const bridge = await startOpenAiBridge(ctrl, 0);
+
+  const reqJson = (method: string, urlPath: string, body?: unknown) =>
+    new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const payload = body !== undefined ? JSON.stringify(body) : undefined;
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: bridge.port,
+          path: urlPath,
+          method,
+          headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {},
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+        },
+      );
+      req.on('error', reject);
+      if (payload) req.end(payload);
+      else req.end();
+    });
+
+  try {
+    // 1. GET /v1/models
+    const modelsRes = await reqJson('GET', '/v1/models');
+    assert.equal(modelsRes.status, 200);
+    const modelsJson = JSON.parse(modelsRes.text) as { data: Array<{ id: string }> };
+    assert.deepEqual(
+      modelsJson.data.map((m) => m.id),
+      ['claude-sonnet', 'claude-opus', 'claude-haiku'],
+    );
+
+    // 2. Non-streaming POST /v1/chat/completions
+    const jsonRes = await reqJson('POST', '/v1/chat/completions', {
+      model: 'claude-opus',
+      reasoning_effort: 'xhigh',
+      stream: false,
+      messages: [
+        { role: 'system', content: `Command Working Directory: ${dirs.dataDir}` },
+        { role: 'user', content: '<USER_REQUEST>\nhello opus\n</USER_REQUEST>' },
+      ],
+    });
+    assert.equal(jsonRes.status, 200);
+    const parsed = JSON.parse(jsonRes.text) as { choices: Array<{ message: { content: string } }> };
+    assert.equal(parsed.choices[0].message.content, 'Bridge reply OK');
+    assert.equal(seenCalls[0].cwd, dirs.dataDir);
+    assert.equal(seenCalls[0].args[seenCalls[0].args.indexOf('--model') + 1], 'opus');
+    assert.equal(seenCalls[0].args[seenCalls[0].args.indexOf('--effort') + 1], 'xhigh');
+
+    // 3. Streaming SSE POST /v1/chat/completions
+    const sseRes = await reqJson('POST', '/v1/chat/completions', {
+      model: 'claude-sonnet',
+      stream: true,
+      messages: [{ role: 'user', content: 'stream test' }],
+    });
+    assert.equal(sseRes.status, 200);
+    assert.ok(sseRes.text.includes('Bridge reply OK'));
+    assert.ok(sseRes.text.includes('data: [DONE]'));
+  } finally {
+    await bridge.stop();
+    ctrl.dispose();
   }
 });

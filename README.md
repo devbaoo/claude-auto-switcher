@@ -122,6 +122,14 @@ Just write naturally — `mode: "auto"` automatically selects the right engineer
 
 ---
 
+- **Works Even When Antigravity Quota Is 0% (`agy-byom` Local Bridge)** — TailSwap exposes a loopback OpenAI-compatible bridge on `http://127.0.0.1:24189/v1` (`claude-sonnet`, `claude-opus`, `claude-haiku`, configurable via `bridgePort`). Register it once in `agy-byom` to select your Claude CLI accounts directly in Antigravity's native Model picker — zero Antigravity quota used, full TailSwap auto-switch & Ponytail/Review modes included.
+
+```bash
+agy-byom add-provider --api openai-compatible --auth none --id tailswap --name "TailSwap Claude" --base-url "http://127.0.0.1:24189/v1" --model "claude-sonnet,claude-opus,claude-haiku" --efforts "low,medium,high,xhigh,max" --default-effort medium --reasoning on --sync
+```
+
+---
+
 ## How to Update
 
 The plugin checks GitHub Releases automatically every 6 hours (toggleable via `checkForUpdates`) and notifies you in the **TailSwap** panel (**Update available** banner with a 1-click **Copy update cmd** button) and `/usage`. Click the version number in the panel footer anytime to check manually.

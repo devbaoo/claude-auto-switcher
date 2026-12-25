@@ -207,6 +207,7 @@ export interface PluginConfig {
   defaultModel: string;
   defaultEffort: DefaultEffortSetting;
   checkForUpdates: boolean;
+  bridgePort: number;
   switchLogins: boolean;
   useInTerminals: boolean;
   fallbackCooldownMinutes: number;
@@ -223,6 +224,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
   defaultModel: '',
   defaultEffort: '',
   checkForUpdates: true,
+  bridgePort: 24189,
   switchLogins: true,
   useInTerminals: true,
   fallbackCooldownMinutes: 60,
@@ -259,6 +261,10 @@ export function normalizeConfig(raw: unknown): PluginConfig {
     defaultModel,
     defaultEffort,
     checkForUpdates: typeof o.checkForUpdates === 'boolean' ? o.checkForUpdates : DEFAULT_CONFIG.checkForUpdates,
+    bridgePort:
+      typeof o.bridgePort === 'number' && Number.isInteger(o.bridgePort) && o.bridgePort >= 0 && o.bridgePort <= 65535
+        ? o.bridgePort
+        : DEFAULT_CONFIG.bridgePort,
     switchLogins: typeof o.switchLogins === 'boolean' ? o.switchLogins : DEFAULT_CONFIG.switchLogins,
     useInTerminals: typeof o.useInTerminals === 'boolean' ? o.useInTerminals : DEFAULT_CONFIG.useInTerminals,
     fallbackCooldownMinutes: cooldown,
