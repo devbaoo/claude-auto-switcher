@@ -602,6 +602,7 @@ test('defaultModel syncs to ~/.claude/settings.json and runClaudePrompt fails ov
     assert.equal(calls.length, 2);
     assert.equal(calls[0].token, TOKEN_A);
     assert.ok(calls[0].args.includes('--model') && calls[0].args.includes('opus'));
+    assert.ok(calls[0].args.includes('--permission-mode') && calls[0].args.includes('bypassPermissions'));
     assert.equal(calls[1].token, TOKEN_B);
     assert.ok(calls[1].args.includes('--resume') && calls[1].args.includes('sess-run-42'));
     assert.ok(calls[1].args.includes('Continue from where you stopped.'));

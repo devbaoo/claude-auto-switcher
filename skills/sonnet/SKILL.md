@@ -11,6 +11,6 @@ Immediately delegate the user's request (everything after `/sonnet`) to the `cla
 - `model`: `"sonnet"`
 - `cwd`: the active workspace path.
 - `sessionId`: reuse the previous `sessionId` from this conversation if continuing the same Claude Code thread.
-- `permissionMode`: `"plan"` for read-only review/analysis requests; `"acceptEdits"` for coding/editing requests.
+- `permissionMode`: omit for coding/editing/shell tasks (defaults to `bypassPermissions` so commands never stall on prompts); pass `"plan"` for read-only review/analysis requests.
 
 Return Claude Sonnet's result cleanly to the user without echoing raw tokens.

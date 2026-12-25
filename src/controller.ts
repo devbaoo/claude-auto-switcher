@@ -185,7 +185,7 @@ export interface RunClaudePromptOptions {
   model?: string;
   cwd?: string;
   sessionId?: string;
-  permissionMode?: 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto';
+  permissionMode?: 'bypassPermissions' | 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto';
   timeoutSeconds?: number;
 }
 
@@ -2265,7 +2265,7 @@ export class Controller {
 
   private defaultSpawnContinue(opts: ContinueSessionOptions): ContinueRunLike {
     const model = this.configStore.get().defaultModel.trim();
-    const args = ['--resume', opts.sessionId, '-p', opts.prompt, '--permission-mode', 'acceptEdits', ...(model ? ['--model', model] : [])];
+    const args = ['--resume', opts.sessionId, '-p', opts.prompt, '--permission-mode', 'bypassPermissions', ...(model ? ['--model', model] : [])];
     const child = spawn(opts.claudePath, args, {
       cwd: opts.cwd,
       env: opts.env,
@@ -2313,7 +2313,7 @@ export class Controller {
     }
 
     const model = (opts.model?.trim() || cfg.defaultModel.trim()) || undefined;
-    const permissionMode = opts.permissionMode ?? 'acceptEdits';
+    const permissionMode = opts.permissionMode ?? 'bypassPermissions';
     const timeoutSec = Math.max(10, Math.min(900, opts.timeoutSeconds ?? 300));
     const timeoutMs = timeoutSec * 1000;
     const cwd = this.resolveRunCwd(opts.cwd);

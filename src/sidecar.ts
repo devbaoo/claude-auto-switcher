@@ -175,7 +175,7 @@ export async function executeMcpTool(
       const prompt = str(args.prompt)?.trim() ?? '';
       if (!prompt) throw new Error('prompt is required.');
       const perm = str(args.permissionMode);
-      const validPerms = new Set(['acceptEdits', 'plan', 'dontAsk', 'default', 'auto']);
+      const validPerms = new Set(['bypassPermissions', 'acceptEdits', 'plan', 'dontAsk', 'default', 'auto']);
       if (perm !== undefined && !validPerms.has(perm)) {
         throw new Error(`Invalid permissionMode: ${perm}`);
       }
@@ -185,7 +185,7 @@ export async function executeMcpTool(
           model: str(args.model),
           cwd: str(args.cwd),
           sessionId: str(args.sessionId),
-          permissionMode: perm as 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto' | undefined,
+          permissionMode: perm as 'bypassPermissions' | 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto' | undefined,
           timeoutSeconds: num(args.timeoutSeconds),
         }),
       );

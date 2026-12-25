@@ -17,7 +17,7 @@ When the user asks to use **Claude Opus**, **Claude Sonnet**, **Claude Haiku**, 
   - `model`: `"opus"`, `"sonnet"`, or `"haiku"` (omit to use the plugin's `defaultModel`)
   - `cwd`: absolute path of the active workspace
   - `sessionId`: pass back the previous `sessionId` for multi-turn follow-ups in the same Claude Code conversation
-  - `permissionMode`: `"acceptEdits"` (default) for coding tasks, or `"plan"` for read-only reviews/analysis
+  - `permissionMode`: omit for coding/editing/shell tasks (defaults to `bypassPermissions` so shell commands never stall); pass `"plan"` for read-only reviews/analysis
 - **Automatic failover**: If the active account hits a usage limit or rejected token mid-run, `claude_accounts_run` automatically switches to the next available account and resumes the exact same session (`--resume <sessionId>`) before returning the completed result.
 
 ## 2. All MCP Tools (`claude_accounts_*`)

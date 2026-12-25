@@ -130,8 +130,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         sessionId: { type: 'string', description: 'Optional Claude Code sessionId from a previous run to continue the same conversation.' },
         permissionMode: {
           type: 'string',
-          enum: ['acceptEdits', 'plan', 'dontAsk', 'default', 'auto'],
-          description: 'Permission mode for Claude Code CLI (default: "acceptEdits").',
+          enum: ['bypassPermissions', 'acceptEdits', 'plan', 'dontAsk', 'default', 'auto'],
+          description: 'Permission mode for Claude Code CLI (default: "bypassPermissions"). Omit for full coding/shell execution, or pass "plan" for read-only reviews.',
         },
         timeoutSeconds: { type: 'number', minimum: 10, maximum: 900, description: 'Timeout per attempt in seconds (default 300).' },
       },
