@@ -45,31 +45,35 @@ flowchart LR
 
 ---
 
-## Installation
+## Installation (1-Line, No Git Needed)
 
 **Requirements:** Antigravity Desktop · Node.js 20+ · Claude Code CLI (`claude`) on `PATH`
 
-### Option 1 — From Source (Recommended for Easy Updates)
+### Windows (PowerShell)
+```powershell
+irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex
+```
+
+### macOS / Linux
+```bash
+curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash
+```
+
+Then **restart or reload Antigravity Desktop** once to activate the **Claude Accounts** Sidecar panel, slash commands, and MCP server.
+
+<details>
+<summary>Alternative: Install from Source or Manual Release Zip</summary>
 
 ```bash
 git clone https://github.com/devbaoo/claude-auto-switcher.git
 cd claude-auto-switcher
-npm install
-npm run compile
-npm run install-plugin
+npm install && npm run compile && npm run install-plugin
 ```
 
-### Option 2 — From GitHub Release Zip
+Or download `claude-auto-switcher-v*.zip` from [Releases](https://github.com/devbaoo/claude-auto-switcher/releases), extract it, and run `node scripts/install-plugin.mjs`.  
+Installer flags: `--dry-run | --copy | --link | --uninstall` (set `GEMINI_CONFIG_DIR` for custom paths).
 
-1. Download the latest `claude-auto-switcher-v*.zip` from [Releases](https://github.com/devbaoo/claude-auto-switcher/releases).
-2. Extract it and run:
-   ```bash
-   node scripts/install-plugin.mjs
-   ```
-
-Then **restart or reload Antigravity Desktop** once to activate the **Claude Accounts** Sidecar panel, slash commands, and MCP server.
-
-> **Installer flags:** `node scripts/install-plugin.mjs --dry-run | --copy | --link | --uninstall` (defaults to `--copy` on Windows and `--link` on macOS/Linux; set `GEMINI_CONFIG_DIR` for custom config paths).
+</details>
 
 ---
 
@@ -120,16 +124,14 @@ Just write naturally — `mode: "auto"` automatically selects the right engineer
 
 ## How to Update
 
-The plugin checks GitHub Releases automatically every 6 hours (toggleable via `checkForUpdates` in Settings) and notifies you in both the **Claude Accounts** panel (**Update available** banner) and `/usage`. Click the version number in the panel footer anytime to check manually.
+The plugin checks GitHub Releases automatically every 6 hours (toggleable via `checkForUpdates`) and notifies you in the **Claude Accounts** panel (**Update available** banner with a 1-click **Copy update cmd** button) and `/usage`. Click the version number in the panel footer anytime to check manually.
 
-- **If installed from Git:**
-  ```bash
-  cd claude-auto-switcher
-  git pull && npm run compile && npm run install-plugin
-  ```
-- **If installed from Release Zip:** Download the latest zip from [Releases](https://github.com/devbaoo/claude-auto-switcher/releases), extract it, and run `node scripts/install-plugin.mjs`.
+Simply re-run the **exact same 1-line command** (all accounts, settings, and encrypted tokens are preserved):
 
-Antigravity automatically reloads the Sidecar; reload Antigravity once if MCP tool schemas changed.
+- **Windows:** `irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex`
+- **macOS / Linux:** `curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash`
+
+Antigravity automatically reloads the Sidecar in place; reload Antigravity once if MCP tool schemas changed.
 
 ---
 

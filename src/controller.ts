@@ -2143,7 +2143,10 @@ export class Controller {
         return { ok: true, url };
       }
       case 'claudeAccounts.copyUpdateCommand': {
-        const text = 'git pull && npm run compile && npm run install-plugin';
+        const text =
+          process.platform === 'win32'
+            ? 'irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex'
+            : 'curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash';
         this.pushEffect({ id: crypto.randomUUID(), type: 'copyFallback', title: 'Update command', text });
         return { ok: true };
       }

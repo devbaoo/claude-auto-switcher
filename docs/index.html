@@ -26,20 +26,23 @@
     }
 
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; overflow-x: clip; }
     body {
       margin: 0;
       font-family: var(--font);
       background: var(--bg);
       color: var(--fg);
       line-height: 1.55;
+      overflow-x: clip;
       -webkit-font-smoothing: antialiased;
     }
 
     a { color: inherit; text-decoration: none; }
     code, pre { font-family: var(--mono); }
+    pre { max-width: 100%; }
 
     .wrap {
+      width: 100%;
       max-width: 1120px;
       margin: 0 auto;
       padding: 0 24px;
@@ -122,6 +125,12 @@
       grid-template-columns: 1.15fr 0.85fr;
       gap: 48px;
       align-items: center;
+    }
+    .hero > *,
+    .mode-box > *,
+    .grid-2 > *,
+    .grid-3 > * {
+      min-width: 0;
     }
     .eyebrow {
       display: inline-flex;
@@ -411,14 +420,21 @@
     .foot-links a:hover { color: var(--fg); }
 
     @media (max-width: 900px) {
-      .hero, .mode-box, .grid-2 { grid-template-columns: 1fr; }
-      .grid-3 { grid-template-columns: 1fr 1fr; }
+      .hero, .mode-box, .grid-2 { grid-template-columns: minmax(0, 1fr); }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .nav-links { display: none; }
     }
     @media (max-width: 600px) {
-      .grid-3 { grid-template-columns: 1fr; }
-      .hero { padding-top: 40px; }
+      .wrap { padding: 0 16px; }
+      .grid-3 { grid-template-columns: minmax(0, 1fr); }
+      .hero { padding: 32px 0 40px; gap: 28px; }
+      section { padding: 44px 0; }
+      .brand { font-size: 14px; gap: 8px; }
+      .brand img { width: 26px; height: 26px; }
+      .btn.sm { padding: 0 10px; font-size: 12px; }
+      .mode-box, .code-card { padding: 16px; }
+      .code-card pre, .mode-box pre { font-size: 12px; padding: 12px; }
     }
   </style>
 </head>
@@ -542,30 +558,27 @@
 
     <section id="install">
       <div class="sec-head">
-        <div class="sec-kicker">Get Started</div>
-        <h2>Install &amp; Update</h2>
-        <p class="sec-sub">Requires Antigravity Desktop, Node.js 20+, and Claude Code CLI (<code>claude</code>) on <code>PATH</code>. Zero runtime dependencies.</p>
+        <div class="sec-kicker">1-Line Install &amp; Update</div>
+        <h2>Install or update in 3 seconds</h2>
+        <p class="sec-sub">No <code>git clone</code>, no <code>npm install</code>, no build step. Run the same 1-line command to install fresh or update to the latest release—all accounts and secrets are preserved.</p>
       </div>
-      <div class="grid-2">
+      <div class="grid-2" id="update">
         <div class="code-card">
           <div class="code-head">
-            <h3>Install from Source (Recommended)</h3>
-            <button class="btn sm copy-btn" type="button" data-copy="git clone https://github.com/devbaoo/claude-auto-switcher.git&#10;cd claude-auto-switcher&#10;npm install && npm run compile && npm run install-plugin">Copy</button>
+            <h3>Windows (PowerShell)</h3>
+            <button class="btn sm copy-btn" type="button" data-copy="irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex">Copy</button>
           </div>
-          <pre>git clone https://github.com/devbaoo/claude-auto-switcher.git
-cd claude-auto-switcher
-npm install &amp;&amp; npm run compile &amp;&amp; npm run install-plugin</pre>
-          <p>Then reload Antigravity once. Or grab a prebuilt zip from <a href="https://github.com/devbaoo/claude-auto-switcher/releases" style="text-decoration:underline;">GitHub Releases</a> and run <code>node scripts/install-plugin.mjs</code>.</p>
+          <pre>irm https://devbaoo.github.io/claude-auto-switcher/install.ps1 | iex</pre>
+          <p>Downloads the latest prebuilt release zip, installs/updates in place, and enables the plugin in Antigravity automatically.</p>
         </div>
 
-        <div class="code-card" id="update">
+        <div class="code-card">
           <div class="code-head">
-            <h3>Update to Latest Release</h3>
-            <button class="btn sm copy-btn" type="button" data-copy="cd claude-auto-switcher&#10;git pull && npm run compile && npm run install-plugin">Copy</button>
+            <h3>macOS / Linux</h3>
+            <button class="btn sm copy-btn" type="button" data-copy="curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash">Copy</button>
           </div>
-          <pre>cd claude-auto-switcher
-git pull &amp;&amp; npm run compile &amp;&amp; npm run install-plugin</pre>
-          <p>The plugin automatically checks GitHub Releases every 6 hours and alerts you in the <strong>Claude Accounts</strong> panel and <code>/usage</code> (click the version number in the footer to check anytime).</p>
+          <pre>curl -fsSL https://devbaoo.github.io/claude-auto-switcher/install.sh | bash</pre>
+          <p>First-time install: reload Antigravity once. On updates, the plugin notifies you in the panel &amp; <code>/usage</code> and reloads the Sidecar automatically.</p>
         </div>
       </div>
     </section>
