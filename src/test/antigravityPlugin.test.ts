@@ -9,7 +9,7 @@ import { PassThrough } from 'stream';
 import { promisify } from 'util';
 import * as vm from 'vm';
 import { Controller, ControllerOptions } from '../controller';
-import { startStdioMcpServer } from '../mcp';
+import { dispatchMcpTool, startStdioMcpServer } from '../mcp';
 import { createSidecarRoutes, startIpcServer } from '../sidecar';
 import { FileKeyProtector } from '../store';
 import { readClaudeSettingsToken } from '../terminalEnv';
@@ -670,4 +670,44 @@ test('startStdioMcpServer dispatches JSON-RPC requests concurrently without head
     responses.map((r) => r.id),
     [2, 1],
   );
+});
+
+test('dispatchMcpTool does not spawn duplicate fallback claude_accounts_run when live IPC drops mid-flight', async () => {
+  const dirs = makeDirs('ipc-drop');
+  let fallbackRuns = 0;
+  const server = http.createServer((req) => {
+    // Accept request, then abruptly destroy socket mid-flight (simulates EOF / socket hang up)
+    req.resume();
+    setTimeout(() => req.socket.destroy(), 20);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  fs.writeFileSync(path.join(dirs.dataDir, 'ipc.json'), JSON.stringify({ pid: process.pid, port, token: 'test-token' }));
+
+  try {
+    await assert.rejects(
+      () =>
+        dispatchMcpTool(
+          'claude_accounts_run',
+          { prompt: 'long refactor' },
+          {
+            dataDir: dirs.dataDir,
+            claudeConfigDir: dirs.claudeDir,
+            homeDir: dirs.homeDir,
+            keyProtector: new FileKeyProtector(),
+            controllerOptions: {
+              runClaudeCli: async () => {
+                fallbackRuns++;
+                return { stdout: '{}', stderr: '', code: 0 };
+              },
+            },
+          },
+        ),
+      /IPC connection dropped while claude_accounts_run was in flight/i,
+    );
+    assert.equal(fallbackRuns, 0, 'Must never spawn a duplicate fallback run after IPC already accepted the request');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

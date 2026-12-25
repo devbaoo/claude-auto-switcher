@@ -411,6 +411,7 @@ export async function startIpcServer(controller: Controller, dataDir: string = c
 
   const server = http.createServer(async (req, res) => {
     const send = (status: number, payload: unknown) => {
+      if (res.writableEnded || res.destroyed) return;
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(payload));
     };
@@ -427,6 +428,9 @@ export async function startIpcServer(controller: Controller, dataDir: string = c
     }
 
     if (req.method === 'POST' && reqUrl.pathname === '/ipc/tool') {
+      req.socket.setKeepAlive(true, 15_000);
+      req.setTimeout(0);
+      res.setTimeout(0);
       try {
         const body = (await readJsonBody(req)) as { name?: unknown; args?: unknown };
         if (!body || typeof body.name !== 'string') {
@@ -444,6 +448,12 @@ export async function startIpcServer(controller: Controller, dataDir: string = c
 
     send(404, { ok: false, error: 'Not found' });
   });
+
+  // Disable Node's default 5-minute requestTimeout so long-running claude_accounts_run
+  // calls (including multi-account failover) never get abruptly closed with EOF.
+  server.requestTimeout = 0;
+  server.headersTimeout = 0;
+  server.setTimeout(0);
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

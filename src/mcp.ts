@@ -197,6 +197,7 @@ class IpcTransportError extends Error {
   constructor(
     message: string,
     readonly timedOut = false,
+    readonly connected = false,
   ) {
     super(message);
   }
@@ -217,6 +218,7 @@ function readIpcRecord(dataDir: string): IpcRecord | undefined {
 
 function callLiveIpc(ipc: IpcRecord, name: string, args: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
+    let connected = false;
     const payload = JSON.stringify({ name, args });
     const req = http.request(
       {
@@ -232,6 +234,7 @@ function callLiveIpc(ipc: IpcRecord, name: string, args: Record<string, unknown>
         timeout: timeoutMs,
       },
       (res) => {
+        connected = true;
         const chunks: Buffer[] = [];
         res.on('data', (c: Buffer) => chunks.push(c));
         res.on('end', () => {
@@ -240,7 +243,7 @@ function callLiveIpc(ipc: IpcRecord, name: string, args: Record<string, unknown>
           try {
             parsed = JSON.parse(text);
           } catch {
-            reject(new IpcTransportError(`Invalid JSON from IPC (${res.statusCode})`));
+            reject(new IpcTransportError(`Invalid JSON from IPC (${res.statusCode})`, false, true));
             return;
           }
           if (res.statusCode === 200 && parsed.ok) {
@@ -248,18 +251,28 @@ function callLiveIpc(ipc: IpcRecord, name: string, args: Record<string, unknown>
             return;
           }
           if (res.statusCode === 401) {
-            reject(new IpcTransportError('IPC unauthorized (stale ipc.json)'));
+            reject(new IpcTransportError('IPC unauthorized (stale ipc.json)', false, false));
             return;
           }
           reject(new Error(parsed.error || `IPC tool error (${res.statusCode})`));
         });
       },
     );
+    req.on('socket', (socket) => {
+      socket.setKeepAlive(true, 15_000);
+      socket.once('connect', () => {
+        connected = true;
+      });
+    });
     req.on('timeout', () => {
-      req.destroy(new IpcTransportError('IPC request timed out', true));
+      req.destroy(new IpcTransportError('IPC request timed out', true, connected));
     });
     req.on('error', (err) => {
-      reject(new IpcTransportError(err.message));
+      if (err instanceof IpcTransportError) {
+        reject(err);
+        return;
+      }
+      reject(new IpcTransportError(err.message, false, connected));
     });
     req.end(payload);
   });
@@ -278,16 +291,21 @@ export async function dispatchMcpTool(
   const ipc = readIpcRecord(dir);
   if (ipc) {
     try {
+      const perAttemptSec = Math.max(10, Math.min(900, typeof args.timeoutSeconds === 'number' ? args.timeoutSeconds : 300));
+      // Allow enough headroom for multi-account failover (up to 3 attempts + switch overhead)
       const requestedTimeout =
-        name === 'claude_accounts_run'
-          ? (Math.max(10, Math.min(900, typeof args.timeoutSeconds === 'number' ? args.timeoutSeconds : 300)) + 60) * 1000
-          : (opts.ipcTimeoutMs ?? 30_000);
+        name === 'claude_accounts_run' ? Math.max(600, perAttemptSec * 3 + 120) * 1000 : (opts.ipcTimeoutMs ?? 30_000);
       const result = await callLiveIpc(ipc, name, args, requestedTimeout);
       return { via: 'ipc', result };
     } catch (err) {
       if (!(err instanceof IpcTransportError)) throw err;
-      // Never spawn a duplicate claude_accounts_run if the live IPC server timed out while already executing it.
-      if (name === 'claude_accounts_run' && err.timedOut) throw err;
+      // Never spawn a duplicate claude_accounts_run if the live IPC server already accepted it
+      // (timed out or disconnected mid-run, e.g. EOF / socket hang up).
+      if (name === 'claude_accounts_run' && (err.timedOut || err.connected)) {
+        throw new Error(
+          `IPC connection dropped while claude_accounts_run was in flight (${err.message}). Avoided spawning a duplicate run; check claude_accounts_logs or break large tasks into smaller steps using sessionId.`,
+        );
+      }
     }
   }
 
@@ -334,9 +352,16 @@ export interface JsonRpcResponse {
   error?: { code: number; message: string };
 }
 
+export interface JsonRpcNotification {
+  jsonrpc: '2.0';
+  method: string;
+  params?: Record<string, unknown>;
+}
+
 export async function handleJsonRpcRequest(
   req: JsonRpcRequest,
   opts: McpDispatchOptions = {},
+  notify?: (notification: JsonRpcNotification) => void,
 ): Promise<JsonRpcResponse | null> {
   const id = req.id !== undefined ? req.id : null;
   const method = req.method;
@@ -374,7 +399,7 @@ export async function handleJsonRpcRequest(
         return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
 
       case 'tools/call': {
-        const params = (req.params ?? {}) as { name?: unknown; arguments?: unknown };
+        const params = (req.params ?? {}) as { name?: unknown; arguments?: unknown; _meta?: { progressToken?: string | number } };
         const toolName = typeof params.name === 'string' ? params.name : '';
         if (!toolName) {
           return { jsonrpc: '2.0', id, error: { code: -32602, message: 'Tool name is required.' } };
@@ -383,6 +408,20 @@ export async function handleJsonRpcRequest(
           params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
             ? (params.arguments as Record<string, unknown>)
             : {};
+        const progressToken = params._meta?.progressToken;
+        let progressTick = 0;
+        let progressTimer: NodeJS.Timeout | undefined;
+        if (toolName === 'claude_accounts_run' && progressToken !== undefined && notify) {
+          progressTimer = setInterval(() => {
+            progressTick++;
+            notify({
+              jsonrpc: '2.0',
+              method: 'notifications/progress',
+              params: { progressToken, progress: progressTick, message: `Running Claude CLI (${progressTick * 15}s elapsed)...` },
+            });
+          }, 15_000);
+          progressTimer.unref?.();
+        }
         try {
           const dispatched = await dispatchMcpTool(toolName, toolArgs, opts);
           const text = redactAll(JSON.stringify(dispatched.result, null, 2) ?? 'null');
@@ -396,6 +435,8 @@ export async function handleJsonRpcRequest(
               content: [{ type: 'text', text: redactAll((err as Error).message) }],
             },
           };
+        } finally {
+          if (progressTimer) clearInterval(progressTimer);
         }
       }
 
@@ -412,7 +453,11 @@ export interface StdioMcpServerOptions extends McpDispatchOptions {
   stdin?: NodeJS.ReadableStream;
   stdout?: NodeJS.WritableStream;
   onExit?: (code: number) => void;
-  requestHandler?: (req: JsonRpcRequest, opts: McpDispatchOptions) => Promise<JsonRpcResponse | null>;
+  requestHandler?: (
+    req: JsonRpcRequest,
+    opts: McpDispatchOptions,
+    notify?: (notification: JsonRpcNotification) => void,
+  ) => Promise<JsonRpcResponse | null>;
 }
 
 export function startStdioMcpServer(opts: StdioMcpServerOptions = {}): void {
@@ -425,8 +470,8 @@ export function startStdioMcpServer(opts: StdioMcpServerOptions = {}): void {
   const inFlight = new Set<Promise<void>>();
   let useContentLength = false;
 
-  const writeResponse = (resp: JsonRpcResponse) => {
-    const json = JSON.stringify(resp);
+  const writeFrame = (msg: JsonRpcResponse | JsonRpcNotification) => {
+    const json = JSON.stringify(msg);
     if (useContentLength) {
       const len = Buffer.byteLength(json, 'utf8');
       stdout.write(`Content-Length: ${len}\r\n\r\n${json}`);
@@ -445,11 +490,11 @@ export function startStdioMcpServer(opts: StdioMcpServerOptions = {}): void {
       try {
         req = JSON.parse(trimmed) as JsonRpcRequest;
       } catch {
-        writeResponse({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+        writeFrame({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
         return;
       }
-      const resp = await requestHandler(req, opts);
-      if (resp) writeResponse(resp);
+      const resp = await requestHandler(req, opts, writeFrame);
+      if (resp) writeFrame(resp);
     })().finally(() => {
       inFlight.delete(task);
     });
