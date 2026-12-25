@@ -179,6 +179,11 @@ export async function executeMcpTool(
       if (perm !== undefined && !validPerms.has(perm)) {
         throw new Error(`Invalid permissionMode: ${perm}`);
       }
+      const effort = str(args.effort);
+      const validEfforts = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+      if (effort !== undefined && !validEfforts.has(effort)) {
+        throw new Error(`Invalid effort: ${effort}`);
+      }
       return redactValue(
         await controller.runClaudePrompt({
           prompt,
@@ -186,6 +191,9 @@ export async function executeMcpTool(
           cwd: str(args.cwd),
           sessionId: str(args.sessionId),
           permissionMode: perm as 'bypassPermissions' | 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto' | undefined,
+          effort: effort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined,
+          useMcp: typeof args.useMcp === 'boolean' ? args.useMcp : undefined,
+          concise: typeof args.concise === 'boolean' ? args.concise : undefined,
           timeoutSeconds: num(args.timeoutSeconds),
         }),
       );

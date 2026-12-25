@@ -806,4 +806,63 @@ test('checkOneUsage passes process.env.CLAUDE_CONFIG_DIR when options.claudeConf
   }
 });
 
+test('runClaudePrompt applies smart effort, lean MCP, and concise prompt flags with overrides', async () => {
+  const dirs = makeDirs('run-lean-flags');
+  const recordedArgs: string[][] = [];
+  const ctrl = new Controller({
+    dataDir: dirs.dataDir,
+    claudeConfigDir: dirs.claudeDir,
+    homeDir: dirs.homeDir,
+    keyProtector: new FileKeyProtector(),
+    runClaudeCli: async ({ args }) => {
+      recordedArgs.push([...args]);
+      return {
+        stdout: JSON.stringify({ result: 'OK', session_id: 'sess-1', is_error: false }),
+        stderr: '',
+        code: 0,
+      };
+    },
+  });
+  await ctrl.init({ daemon: false });
+  try {
+    await ctrl.addAccountWithToken(TOKEN_A, 'Alpha', { interactive: false });
+
+    await ctrl.runClaudePrompt({ prompt: 'quick check', model: 'haiku', cwd: dirs.dataDir });
+    await ctrl.runClaudePrompt({ prompt: 'implement feature', model: 'sonnet', cwd: dirs.dataDir });
+    await ctrl.runClaudePrompt({ prompt: 'deep review', model: 'opus', cwd: dirs.dataDir });
+    await ctrl.runClaudePrompt({
+      prompt: 'use solidcraft',
+      model: 'sonnet',
+      effort: 'xhigh',
+      useMcp: true,
+      concise: false,
+      cwd: dirs.dataDir,
+    });
+
+    assert.equal(recordedArgs.length, 4);
+
+    // 1. haiku -> effort=low, --strict-mcp-config, concise flags
+    assert.equal(recordedArgs[0][recordedArgs[0].indexOf('--effort') + 1], 'low');
+    assert.ok(recordedArgs[0].includes('--strict-mcp-config'));
+    assert.ok(recordedArgs[0].includes('--exclude-dynamic-system-prompt-sections'));
+    assert.ok(recordedArgs[0].includes('--append-system-prompt'));
+
+    // 2. sonnet -> effort=medium, lean defaults
+    assert.equal(recordedArgs[1][recordedArgs[1].indexOf('--effort') + 1], 'medium');
+    assert.ok(recordedArgs[1].includes('--strict-mcp-config'));
+
+    // 3. opus -> effort=high, lean defaults
+    assert.equal(recordedArgs[2][recordedArgs[2].indexOf('--effort') + 1], 'high');
+    assert.ok(recordedArgs[2].includes('--strict-mcp-config'));
+
+    // 4. explicit overrides -> effort=xhigh, no --strict-mcp-config, no concise flags
+    assert.equal(recordedArgs[3][recordedArgs[3].indexOf('--effort') + 1], 'xhigh');
+    assert.ok(!recordedArgs[3].includes('--strict-mcp-config'));
+    assert.ok(!recordedArgs[3].includes('--exclude-dynamic-system-prompt-sections'));
+    assert.ok(!recordedArgs[3].includes('--append-system-prompt'));
+  } finally {
+    ctrl.dispose();
+  }
+});
+
 

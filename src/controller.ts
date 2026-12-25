@@ -180,12 +180,17 @@ export interface ContinueRunLike {
   cancel(): void;
 }
 
+export type ClaudeEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
 export interface RunClaudePromptOptions {
   prompt: string;
   model?: string;
   cwd?: string;
   sessionId?: string;
   permissionMode?: 'bypassPermissions' | 'acceptEdits' | 'plan' | 'dontAsk' | 'default' | 'auto';
+  effort?: ClaudeEffortLevel;
+  useMcp?: boolean;
+  concise?: boolean;
   timeoutSeconds?: number;
 }
 
@@ -2314,6 +2319,15 @@ export class Controller {
 
     const model = (opts.model?.trim() || cfg.defaultModel.trim()) || undefined;
     const permissionMode = opts.permissionMode ?? 'bypassPermissions';
+    const effort: ClaudeEffortLevel =
+      opts.effort ??
+      (model && /haiku/i.test(model)
+        ? 'low'
+        : model && /opus/i.test(model)
+          ? 'high'
+          : 'medium');
+    const useMcp = opts.useMcp === true;
+    const concise = opts.concise !== false;
     const timeoutSec = Math.max(10, Math.min(900, opts.timeoutSeconds ?? 300));
     const timeoutMs = timeoutSec * 1000;
     const cwd = this.resolveRunCwd(opts.cwd);
@@ -2327,8 +2341,16 @@ export class Controller {
       const cur = this.currentAccount();
       const accountLabel = cur?.label ?? (this.usingMode() === 'login' ? 'Claude Code /login' : 'External token');
 
-      const args = ['-p', currentPrompt, '--output-format', 'json', '--permission-mode', permissionMode];
+      const args = ['-p', currentPrompt, '--output-format', 'json', '--permission-mode', permissionMode, '--effort', effort];
       if (model) args.push('--model', model);
+      if (!useMcp) args.push('--strict-mcp-config');
+      if (concise) {
+        args.push(
+          '--exclude-dynamic-system-prompt-sections',
+          '--append-system-prompt',
+          'Lean senior-engineer mode: make the smallest complete change that fully solves the task with full code quality, edge-case handling, and verification. Prefer targeted file/symbol reads over full-file dumps. Avoid filler, long recaps, and step-by-step narration; return a concise result with key findings, files changed, and verification status.',
+        );
+      }
       if (sessionId) args.push('--resume', sessionId);
 
       const env: NodeJS.ProcessEnv = { ...this.claudeEnv() };
@@ -2339,7 +2361,9 @@ export class Controller {
       if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
       else delete env.CLAUDE_CODE_OAUTH_TOKEN;
 
-      this.log.info(`Running Claude CLI (${model ?? 'default'}) on "${accountLabel}" (attempt ${attempt}/${maxAttempts}) in ${cwd}.`);
+      this.log.info(
+        `Running Claude CLI (${model ?? 'default'}, effort=${effort}${useMcp ? '' : ', lean-mcp'}) on "${accountLabel}" (attempt ${attempt}/${maxAttempts}) in ${cwd}.`,
+      );
       const execRes = this.runClaudeCliFn
         ? await this.runClaudeCliFn({ claudePath, args, cwd, env, timeoutMs })
         : await this.defaultRunClaudeCli({ claudePath, args, cwd, env, timeoutMs });

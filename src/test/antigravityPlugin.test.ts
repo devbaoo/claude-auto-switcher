@@ -5,9 +5,11 @@ import * as http from 'http';
 import { after, test } from 'node:test';
 import * as os from 'os';
 import * as path from 'path';
+import { PassThrough } from 'stream';
 import { promisify } from 'util';
 import * as vm from 'vm';
 import { Controller, ControllerOptions } from '../controller';
+import { startStdioMcpServer } from '../mcp';
 import { createSidecarRoutes, startIpcServer } from '../sidecar';
 import { FileKeyProtector } from '../store';
 import { readClaudeSettingsToken } from '../terminalEnv';
@@ -586,4 +588,86 @@ test('install-plugin.mjs supports --dry-run, idempotent install, config.json pre
   assert.equal(afterUninstall.theme, 'dark');
   assert.equal(afterUninstall.plugins['other-plugin']?.enabled, true);
   assert.equal(afterUninstall.plugins['claude-auto-switcher'], undefined);
+});
+
+test('startStdioMcpServer dispatches JSON-RPC requests concurrently without head-of-line blocking', async () => {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const responses: Array<{ id: number; result?: unknown }> = [];
+  let outBuf = '';
+  stdout.on('data', (chunk: Buffer) => {
+    outBuf += chunk.toString('utf8');
+    let nl = outBuf.indexOf('\n');
+    while (nl >= 0) {
+      const line = outBuf.slice(0, nl).trim();
+      outBuf = outBuf.slice(nl + 1);
+      if (line) responses.push(JSON.parse(line) as { id: number; result?: unknown });
+      nl = outBuf.indexOf('\n');
+    }
+  });
+
+  let releaseSlow!: () => void;
+  const slowGate = new Promise<void>((resolve) => {
+    releaseSlow = resolve;
+  });
+  let slowStarted!: () => void;
+  const slowStartedPromise = new Promise<void>((resolve) => {
+    slowStarted = resolve;
+  });
+  let fastWritten!: () => void;
+  const fastWrittenPromise = new Promise<void>((resolve) => {
+    fastWritten = resolve;
+  });
+  let exitCode: number | undefined;
+  let exitDone!: () => void;
+  const exitPromise = new Promise<void>((resolve) => {
+    exitDone = resolve;
+  });
+
+  startStdioMcpServer({
+    stdin,
+    stdout,
+    onExit: (code) => {
+      exitCode = code;
+      exitDone();
+    },
+    requestHandler: async (req) => {
+      if (req.id === 1) {
+        slowStarted();
+        await slowGate;
+        return { jsonrpc: '2.0', id: 1, result: { slow: true } };
+      }
+      if (req.id === 2) {
+        queueMicrotask(() => fastWritten());
+        return { jsonrpc: '2.0', id: 2, result: { fast: true } };
+      }
+      return { jsonrpc: '2.0', id: req.id ?? null, result: {} };
+    },
+  });
+
+  stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'claude_accounts_run' } }) + '\n');
+  await slowStartedPromise;
+
+  // Send fast request while slow request is still blocked
+  stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'claude_accounts_status' } }) + '\n');
+  await fastWrittenPromise;
+  await new Promise((r) => setImmediate(r));
+
+  // Fast request MUST complete BEFORE slow request finishes
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].id, 2);
+  assert.deepEqual(responses[0].result, { fast: true });
+
+  // End stdin while slow request is still running; exit must wait for slow request
+  stdin.end();
+  assert.equal(exitCode, undefined);
+
+  releaseSlow();
+  await exitPromise;
+
+  assert.equal(exitCode, 0);
+  assert.deepEqual(
+    responses.map((r) => r.id),
+    [2, 1],
+  );
 });

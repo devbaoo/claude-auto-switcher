@@ -1,4 +1,4 @@
-// Claude Accounts Sidecar UI — Modern, lightweight Antigravity view.
+// Claude Accounts Sidecar UI — Monochrome Swiss Operate UI with 1:1 pointer drag-to-reorder.
 // @ts-check
 (function () {
   // @ts-ignore provided by ui.html bridge
@@ -13,8 +13,8 @@
   let openMenuTrigger = null;
   /** @type {{ id: string, value: string, fresh?: boolean } | null} */
   let editing = null;
-  /** @type {{ id: string, to: number } | null} */
-  let drag = null;
+  /** @type {null | { pointerId: number, id: string, fromIdx: number, toIdx: number, startY: number, itemH: number, listEl: HTMLElement, cards: HTMLElement[], midOffsets: number[], moved: boolean }} */
+  let pDrag = null;
 
   const S = (body, box = '0 0 16 16') =>
     `<svg viewBox="${box}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -40,7 +40,6 @@
     copy: S('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><path d="M10.5 5.5V3.5a.5.5 0 0 0-.5-.5H3.5a.5.5 0 0 0-.5.5V10a.5.5 0 0 0 .5.5h2"/>'),
     link: S('<path d="M6.5 9.5l3-3M7.5 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M8.5 11.5l-1 1A2.5 2.5 0 0 1 4 9l1-1"/>'),
     remote: S('<path d="M2.5 3 6.5 7 2.5 11M13.5 5 9.5 9 13.5 13"/>'),
-    play: S('<path d="M5 3.5 12.5 8 5 12.5z"/>'),
     stop: S('<rect x="4" y="4" width="8" height="8" rx="1.5"/>'),
   };
 
@@ -86,10 +85,6 @@
     return p.replace(/^claude_/i, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
-  function meterTone(pct) {
-    return pct >= 90 ? 'high' : '';
-  }
-
   function closeMenu() {
     if (openMenu) {
       openMenu.remove();
@@ -115,7 +110,7 @@
           'button',
           {
             type: 'button',
-            class: 'cas-menu-item' + (item.danger ? ' danger' : ''),
+            class: 'cas-menu-item',
             role: 'menuitem',
             onClick: () => {
               closeMenu();
@@ -133,10 +128,12 @@
     const mh = menuEl.offsetHeight;
     let left = Math.min(rect.right - mw, window.innerWidth - mw - 8);
     if (left < 8) left = 8;
-    let top = rect.bottom + 4;
-    if (top + mh > window.innerHeight - 8) top = Math.max(8, rect.top - mh - 4);
+    const openUp = rect.bottom + 4 + mh > window.innerHeight - 8;
+    const top = openUp ? Math.max(8, rect.top - mh - 4) : rect.bottom + 4;
+    const originX = Math.max(0, Math.min(mw, rect.left + rect.width / 2 - left));
     menuEl.style.left = `${left}px`;
     menuEl.style.top = `${top}px`;
+    menuEl.style.transformOrigin = `${originX}px ${openUp ? 'bottom' : 'top'}`;
     openMenu = menuEl;
     openMenuTrigger = anchor;
   }
@@ -161,7 +158,7 @@
     ]);
   }
 
-  function renderHero() {
+  function renderActivePanel() {
     const accounts = state.accounts || [];
     const cur = accounts.find((a) => a.current);
     const using = state.using || 'other';
@@ -187,22 +184,22 @@
       remoteReady = Boolean(cur.login || cur.usageLoginRemote);
       showRemotePill = true;
       if (cur.health === 'limited' && cur.limitedUntil) {
-        dotClass = 'warn';
+        dotClass = 'hollow';
         sub = `${cur.limitLabel || 'Usage limit'} · resets in ${fmtDuration(cur.limitedUntil - now)}`;
       } else if (cur.health === 'rejected') {
-        dotClass = 'err';
+        dotClass = 'hollow';
         sub = cur.authError || 'Token rejected — update token';
       } else if (cur.health === 'disabled') {
         dotClass = 'muted';
         sub = 'Disabled';
       } else {
-        dotClass = 'ok';
+        dotClass = '';
         sub = cur.usageEmail && cur.usageEmail !== cur.label ? `${cur.usageEmail} · ${cur.tokenHint}` : cur.tokenHint || 'Active in new sessions';
       }
     } else if (using === 'login') {
       title = state.loginName || state.loginEmail || 'Claude Code /login';
       plan = fmtPlan(state.loginPlan);
-      dotClass = state.loginLimit ? 'warn' : state.loginSignedOut ? 'muted' : 'ok';
+      dotClass = state.loginLimit ? 'hollow' : state.loginSignedOut ? 'muted' : '';
       sub = state.loginLimit
         ? `${state.loginLimit.label} · resets in ${fmtDuration(state.loginLimit.until - now)}`
         : state.loginSignedOut
@@ -214,7 +211,7 @@
       showRemotePill = true;
     } else {
       title = 'External token';
-      sub = 'CLAUDE_CODE_OAUTH_TOKEN not in your saved list';
+      sub = 'Token not in your saved list';
       dotClass = 'muted';
     }
 
@@ -224,8 +221,8 @@
           { class: 'meters' },
           windows.map((w) => {
             const pct = Math.max(0, Math.min(100, Math.round(w.percent)));
-            const tone = meterTone(pct);
-            const resetTxt = w.resetsAt && w.resetsAt > now ? `resets in ${fmtDuration(w.resetsAt - now)}` : '';
+            const scale = (pct / 100).toFixed(4);
+            const resetTxt = w.resetsAt && w.resetsAt > now ? `Resets in ${fmtDuration(w.resetsAt - now)}` : '';
             return el(
               'div',
               { class: 'meter' },
@@ -235,12 +232,16 @@
                 el('span', { class: 'meter-label', text: w.label }),
                 el(
                   'span',
-                  { class: 'meter-val' },
+                  { class: 'meter-right' },
                   resetTxt ? el('span', { class: 'meter-reset', text: resetTxt }) : null,
-                  el('span', { class: 'meter-pct ' + tone, text: `${pct}%` }),
+                  el('span', { class: 'meter-pct tnum', text: `${pct}%` }),
                 ),
               ),
-              el('div', { class: 'meter-track' }, el('div', { class: 'meter-fill ' + tone, style: `width:${pct}%` })),
+              el(
+                'div',
+                { class: 'meter-track' },
+                el('div', { class: 'meter-fill' + (pct >= 90 ? ' high' : ''), style: `transform:scaleX(${scale})` }),
+              ),
             );
           }),
         )
@@ -248,31 +249,31 @@
 
     return el(
       'section',
-      { class: 'cas-surface hero' },
+      { class: 'cas-surface active-panel', 'aria-label': 'Active account' },
       el(
         'div',
-        { class: 'hero-top' },
+        { class: 'active-head' },
         el(
           'div',
-          { class: 'hero-id' },
-          el('div', { class: 'hero-kicker' }, el('span', { class: 'status-dot ' + dotClass }), 'Active Account'),
+          { class: 'active-identity' },
           el(
             'div',
-            { class: 'hero-name-row' },
-            el('div', { class: 'hero-name', text: title }),
-            plan ? el('span', { class: 'pill subtle', text: plan }) : null,
+            { class: 'active-name-row' },
+            el('span', { class: 'status-dot ' + dotClass, 'aria-hidden': 'true' }),
+            el('h1', { class: 'active-name', text: title }),
+            plan ? el('span', { class: 'pill outline', text: plan }) : null,
           ),
-          el('div', { class: 'hero-sub', text: sub }),
+          el('div', { class: 'active-meta', text: sub }),
         ),
         showRemotePill
           ? el(
               'button',
               {
                 type: 'button',
-                class: 'pill ' + (remoteReady ? 'subtle' : ''),
+                class: 'pill ' + (remoteReady ? 'outline' : ''),
                 title: remoteReady
-                  ? 'Claude Code /remote-control (claude.ai/code) is ready. Independent of Antigravity Remote Control.'
-                  : 'Click to use Claude Code /login for claude.ai/code Remote Control (does not affect Antigravity Remote Control).',
+                  ? 'Claude Code /remote-control is ready. Separate from Antigravity Remote Control.'
+                  : 'Click to use Claude Code /login for claude.ai/code Remote Control.',
                 onClick: () => cmd('useLogin'),
               },
               remoteReady ? 'Claude Remote' : 'Token only',
@@ -293,13 +294,8 @@
       el(
         'div',
         { class: 'banner-row' },
-        el(
-          'div',
-          { class: 'banner-title' },
-          icon('loader'),
-          el('span', { text: `Continuing on ${c.accountLabel}` }),
-        ),
-        el('button', { type: 'button', class: 'btn xs danger', onClick: () => cmd('stopContinue') }, icon('stop'), 'Stop'),
+        el('div', { class: 'banner-title' }, icon('loader'), el('span', { text: `Continuing on ${c.accountLabel}` })),
+        el('button', { type: 'button', class: 'btn xs secondary', onClick: () => cmd('stopContinue') }, icon('stop'), 'Stop'),
       ),
       el('div', { class: 'banner-sub mono', text: `Session ${shortId}${c.cwd ? ' · ' + c.cwd : ''}` }),
     );
@@ -329,7 +325,7 @@
     );
   }
 
-  function renderAutomationStrip() {
+  function renderControlsPanel() {
     const autoSwitch = Boolean(state.autoSwitch);
     const autoContinue = state.afterSwitch === 'continue';
     const curModel = (state.defaultModel || '').toLowerCase();
@@ -339,21 +335,24 @@
       { id: 'sonnet', label: 'Sonnet' },
       { id: 'haiku', label: 'Haiku' },
     ];
+    const activeIdx = Math.max(0, models.findIndex((m) => m.id === curModel));
+
     return el(
       'section',
-      { class: 'cas-surface auto-strip' },
+      { class: 'cas-surface controls-panel', 'aria-label': 'Automation settings' },
       el(
         'div',
-        { class: 'toggle-row' },
+        { class: 'control-row' },
         el(
           'div',
-          { class: 'toggle-copy' },
-          el('span', { class: 'toggle-title', text: 'Default model' }),
-          el('span', { class: 'toggle-hint', text: 'Applied to Claude CLI & MCP runs' }),
+          { class: 'control-copy' },
+          el('span', { class: 'control-title', text: 'Default model' }),
+          el('span', { class: 'control-hint', text: 'Synced to Claude CLI' }),
         ),
         el(
           'div',
           { class: 'model-seg', role: 'group', 'aria-label': 'Default Claude model' },
+          el('span', { class: 'model-seg-thumb', 'aria-hidden': 'true', style: `transform:translateX(${activeIdx * 100}%)` }),
           models.map((m) =>
             el(
               'button',
@@ -361,7 +360,11 @@
                 type: 'button',
                 class: curModel === m.id ? 'active' : '',
                 'aria-pressed': String(curModel === m.id),
-                onClick: () => host.postMessage({ type: 'setConfig', updates: { defaultModel: m.id } }),
+                onClick: () => {
+                  state.defaultModel = m.id;
+                  render();
+                  host.postMessage({ type: 'setConfig', updates: { defaultModel: m.id } });
+                },
               },
               m.label,
             ),
@@ -370,12 +373,12 @@
       ),
       el(
         'div',
-        { class: 'toggle-row' },
+        { class: 'control-row' },
         el(
           'div',
-          { class: 'toggle-copy' },
-          el('span', { class: 'toggle-title', text: 'Auto-switch' }),
-          el('span', { class: 'toggle-hint', text: 'Switch account automatically on limit or error' }),
+          { class: 'control-copy' },
+          el('span', { class: 'control-title', text: 'Auto-switch' }),
+          el('span', { class: 'control-hint', text: 'Move down the list on limit or error' }),
         ),
         el('button', {
           type: 'button',
@@ -383,25 +386,33 @@
           role: 'switch',
           'aria-label': 'Auto-switch',
           'aria-checked': String(autoSwitch),
-          onClick: () => cmd(autoSwitch ? 'autoSwitchOff' : 'autoSwitchOn'),
+          onClick: () => {
+            state.autoSwitch = !autoSwitch;
+            render();
+            cmd(autoSwitch ? 'autoSwitchOff' : 'autoSwitchOn');
+          },
         }),
       ),
       el(
         'div',
-        { class: 'toggle-row' },
+        { class: 'control-row' },
         el(
           'div',
-          { class: 'toggle-copy' },
-          el('span', { class: 'toggle-title', text: 'Auto-continue after switch' }),
-          el('span', { class: 'toggle-hint', text: 'Resume paused Claude session on the new account' }),
+          { class: 'control-copy' },
+          el('span', { class: 'control-title', text: 'Auto-continue' }),
+          el('span', { class: 'control-hint', text: 'Resume paused sessions after switching' }),
         ),
         el('button', {
           type: 'button',
           class: 'switch',
           role: 'switch',
-          'aria-label': 'Auto-continue after switch',
+          'aria-label': 'Auto-continue',
           'aria-checked': String(autoContinue),
-          onClick: () => cmd(autoContinue ? 'autoContinueOff' : 'autoContinueOn'),
+          onClick: () => {
+            state.afterSwitch = autoContinue ? 'notify' : 'continue';
+            render();
+            cmd(autoContinue ? 'autoContinueOff' : 'autoContinueOn');
+          },
         }),
       ),
     );
@@ -414,6 +425,102 @@
     host.postMessage({ type: 'renameEnd', id });
     render();
   }
+
+  // ------------------------------------------------------------------ 1:1 Pointer Drag-to-Reorder
+  function startPointerDrag(e, accountId, fromIdx, cardEl) {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (pDrag || editing) return;
+    const listEl = /** @type {HTMLElement | null} */ (cardEl.closest('.account-list'));
+    if (!listEl) return;
+    const cards = /** @type {HTMLElement[]} */ (Array.from(listEl.querySelectorAll('.acct-card')));
+    if (cards.length < 2) return;
+
+    e.preventDefault();
+    const rect0 = cards[fromIdx].getBoundingClientRect();
+    const gap = cards.length > 1 ? Math.max(0, cards[1].getBoundingClientRect().top - cards[0].getBoundingClientRect().bottom) : 8;
+    const itemH = rect0.height + gap;
+    const midOffsets = cards.map((c) => {
+      const r = c.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+
+    pDrag = {
+      pointerId: e.pointerId,
+      id: accountId,
+      fromIdx,
+      toIdx: fromIdx,
+      startY: e.clientY,
+      itemH,
+      listEl,
+      cards,
+      midOffsets,
+      moved: false,
+    };
+
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* synthetic events may lack capture */
+    }
+    listEl.classList.add('dragging-active');
+    cardEl.classList.add('is-dragging');
+    cardEl.style.transform = 'translateY(0px) scale(1.015)';
+  }
+
+  function movePointerDrag(e) {
+    if (!pDrag || e.pointerId !== pDrag.pointerId) return;
+    const dy = e.clientY - pDrag.startY;
+    if (Math.abs(dy) > 3) pDrag.moved = true;
+
+    const draggedCard = pDrag.cards[pDrag.fromIdx];
+    draggedCard.style.transform = `translateY(${dy}px) scale(1.015)`;
+
+    const curCenter = pDrag.midOffsets[pDrag.fromIdx] + dy;
+    let nextIdx = pDrag.fromIdx;
+    for (let i = 0; i < pDrag.midOffsets.length; i++) {
+      if (i === pDrag.fromIdx) continue;
+      if (i < pDrag.fromIdx && curCenter < pDrag.midOffsets[i]) {
+        nextIdx = Math.min(nextIdx, i);
+      } else if (i > pDrag.fromIdx && curCenter > pDrag.midOffsets[i]) {
+        nextIdx = Math.max(nextIdx, i);
+      }
+    }
+    pDrag.toIdx = nextIdx;
+
+    for (let i = 0; i < pDrag.cards.length; i++) {
+      if (i === pDrag.fromIdx) continue;
+      let shift = 0;
+      if (pDrag.fromIdx < nextIdx && i > pDrag.fromIdx && i <= nextIdx) shift = -pDrag.itemH;
+      else if (pDrag.fromIdx > nextIdx && i < pDrag.fromIdx && i >= nextIdx) shift = pDrag.itemH;
+      pDrag.cards[i].style.transform = shift ? `translateY(${shift}px)` : '';
+    }
+  }
+
+  function endPointerDrag(e) {
+    if (!pDrag || e.pointerId !== pDrag.pointerId) return;
+    const { id, fromIdx, toIdx, listEl, cards, moved } = pDrag;
+    pDrag = null;
+
+    listEl.classList.remove('dragging-active');
+    for (const c of cards) {
+      c.classList.remove('is-dragging');
+      c.style.transform = '';
+    }
+
+    if (moved && toIdx !== fromIdx && Array.isArray(state?.accounts)) {
+      const next = [...state.accounts];
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      state = { ...state, accounts: next };
+      host.setState(state);
+      render();
+      host.postMessage({ type: 'move', id, to: toIdx });
+    }
+  }
+
+  document.addEventListener('pointermove', movePointerDrag);
+  document.addEventListener('pointerup', endPointerDrag);
+  document.addEventListener('pointercancel', endPointerDrag);
 
   function renderAccountCard(a, index, total) {
     const now = Date.now();
@@ -435,7 +542,6 @@
     const windows = a.usage?.windows || [];
     const cardEl = el('div', {
       class: 'acct-card' + (isCurrent ? ' current' : '') + (!a.enabled ? ' disabled' : ''),
-      draggable: !isEditing,
       tabindex: '0',
       'data-id': a.id,
       onDblclick: (e) => {
@@ -459,39 +565,19 @@
           cmd('moveDown', a.id);
         }
       },
-      onDragstart: (e) => {
-        drag = { id: a.id, to: index };
-        cardEl.classList.add('dragging');
-        e.dataTransfer?.setData('text/plain', a.id);
-      },
-      onDragend: () => {
-        cardEl.classList.remove('dragging');
-        document.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
-        drag = null;
-      },
-      onDragover: (e) => {
-        if (!drag || drag.id === a.id) return;
-        e.preventDefault();
-        const rect = cardEl.getBoundingClientRect();
-        const before = e.clientY < rect.top + rect.height / 2;
-        cardEl.classList.toggle('drop-before', before);
-        cardEl.classList.toggle('drop-after', !before);
-        drag.to = before ? index : index + 1;
-      },
-      onDragleave: () => {
-        cardEl.classList.remove('drop-before', 'drop-after');
-      },
-      onDrop: (e) => {
-        e.preventDefault();
-        cardEl.classList.remove('drop-before', 'drop-after');
-        if (!drag || drag.id === a.id) return;
-        const fromIdx = (state.accounts || []).findIndex((x) => x.id === drag.id);
-        let to = drag.to;
-        if (fromIdx >= 0 && fromIdx < to) to -= 1;
-        host.postMessage({ type: 'move', id: drag.id, to });
-        drag = null;
-      },
     });
+
+    const handleBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'drag-handle',
+        title: 'Drag to reorder (or Alt+Up / Alt+Down)',
+        'aria-label': `Reorder ${a.label}`,
+        onPointerdown: (e) => startPointerDrag(e, a.id, index, cardEl),
+      },
+      icon('grip'),
+    );
 
     const titleNode = isEditing
       ? (() => {
@@ -572,7 +658,7 @@
           if (index > 0) items.push({ label: 'Move up', icon: 'up', onClick: () => cmd('moveUp', a.id) });
           if (index < total - 1) items.push({ label: 'Move down', icon: 'down', onClick: () => cmd('moveDown', a.id) });
           items.push('sep');
-          items.push({ label: 'Remove account', icon: 'trash', danger: true, onClick: () => cmd('remove', a.id) });
+          items.push({ label: 'Remove account', icon: 'trash', onClick: () => cmd('remove', a.id) });
           showMenu(moreBtn, items);
         },
       },
@@ -583,8 +669,7 @@
       el(
         'div',
         { class: 'acct-top' },
-        el('span', { class: 'drag-handle', title: 'Drag to reorder' }, icon('grip')),
-        el('span', { class: 'acct-rank', text: `#${index + 1}` }),
+        handleBtn,
         el('div', { class: 'acct-main' }, titleNode, el('div', { class: 'acct-meta ' + metaTone, text: meta })),
         el(
           'div',
@@ -601,12 +686,12 @@
             { class: 'acct-meters' },
             windows.map((w) => {
               const pct = Math.max(0, Math.min(100, Math.round(w.percent)));
-              const tone = meterTone(pct);
+              const scale = (pct / 100).toFixed(4);
               return el(
                 'div',
                 { class: 'mini-meter' },
-                el('div', { class: 'mini-meter-head' }, el('span', { text: w.label }), el('strong', { class: tone, text: `${pct}%` })),
-                el('div', { class: 'mini-track' }, el('div', { class: 'meter-fill ' + tone, style: `width:${pct}%` })),
+                el('div', { class: 'mini-meter-head' }, el('span', { text: w.label }), el('strong', { class: 'tnum', text: `${pct}%` })),
+                el('div', { class: 'mini-track' }, el('div', { class: 'meter-fill' + (pct >= 90 ? ' high' : ''), style: `transform:scaleX(${scale})` })),
               );
             }),
           )
@@ -619,11 +704,7 @@
     const accounts = state.accounts || [];
     const addBtn = el(
       'button',
-      {
-        type: 'button',
-        class: 'btn xs primary',
-        onClick: () => openAddMenu(addBtn),
-      },
+      { type: 'button', class: 'btn xs primary', onClick: () => openAddMenu(addBtn) },
       icon('plus'),
       'Add',
     );
@@ -646,8 +727,18 @@
 
     return el(
       'section',
-      { style: 'display:flex;flex-direction:column;gap:8px;' },
-      el('div', { class: 'section-head' }, el('span', { class: 'section-title', text: `Accounts (${accounts.length})` }), addBtn),
+      { class: 'accounts-section', 'aria-label': 'Account priority list' },
+      el(
+        'div',
+        { class: 'section-head' },
+        el(
+          'div',
+          { class: 'section-title-group' },
+          el('h2', { class: 'section-title', text: `Accounts (${accounts.length})` }),
+          accounts.length > 1 ? el('span', { class: 'section-hint', text: 'Drag handle to reorder' }) : null,
+        ),
+        addBtn,
+      ),
       el(
         'div',
         { class: 'account-list' },
@@ -667,7 +758,7 @@
         el('button', { type: 'button', class: 'text-link', onClick: () => cmd('showLog') }, 'Log'),
         el('button', { type: 'button', class: 'text-link', onClick: () => cmd('continuePaused') }, 'Continue paused'),
       ),
-      el('span', { class: 'mono', text: state.version ? `v${state.version}` : '' }),
+      el('span', { class: 'tnum', text: state.version ? `v${state.version}` : '' }),
     );
   }
 
@@ -675,10 +766,10 @@
     if (!state) return;
     closeMenu();
     const sections = [
-      renderHero(),
+      renderActivePanel(),
       renderContinuingBanner(),
       renderSignInBanner(),
-      renderAutomationStrip(),
+      renderControlsPanel(),
       renderAccounts(),
       renderFooter(),
     ].filter(Boolean);
@@ -689,6 +780,7 @@
     const msg = event.data;
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'state' && msg.state) {
+      if (pDrag) return; // avoid tearing down DOM mid-drag
       state = msg.state;
       host.setState(state);
       render();
@@ -701,9 +793,8 @@
     }
   });
 
-  // Keep countdown timers fresh every 30s without requiring a backend poll
   setInterval(() => {
-    if (state && !editing && !openMenu) render();
+    if (state && !editing && !openMenu && !pDrag) render();
   }, 30_000);
 
   if (state) render();

@@ -18,6 +18,9 @@ When the user asks to use **Claude Opus**, **Claude Sonnet**, **Claude Haiku**, 
   - `cwd`: absolute path of the active workspace
   - `sessionId`: pass back the previous `sessionId` for multi-turn follow-ups in the same Claude Code conversation
   - `permissionMode`: omit for coding/editing/shell tasks (defaults to `bypassPermissions` so shell commands never stall); pass `"plan"` for read-only reviews/analysis
+  - `effort`: optional (`"low"` | `"medium"` | `"high"` | `"xhigh"` | `"max"`). Smart defaults when omitted: `haiku` -> `"low"`, `sonnet` -> `"medium"`, `opus` -> `"high"`.
+  - `useMcp`: omit (`false` by default, passes `--strict-mcp-config` to skip external MCP startup latency & schema token bloat); pass `true` only when the task needs external MCP tools.
+  - `concise`: omit (`true` by default, enables lean senior-engineer prompt & cache-friendly flag to save quota and keep output tight without sacrificing code quality).
 - **Automatic failover**: If the active account hits a usage limit or rejected token mid-run, `claude_accounts_run` automatically switches to the next available account and resumes the exact same session (`--resume <sessionId>`) before returning the completed result.
 
 ## 2. All MCP Tools (`claude_accounts_*`)

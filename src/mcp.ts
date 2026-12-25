@@ -133,6 +133,19 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           enum: ['bypassPermissions', 'acceptEdits', 'plan', 'dontAsk', 'default', 'auto'],
           description: 'Permission mode for Claude Code CLI (default: "bypassPermissions"). Omit for full coding/shell execution, or pass "plan" for read-only reviews.',
         },
+        effort: {
+          type: 'string',
+          enum: ['low', 'medium', 'high', 'xhigh', 'max'],
+          description: 'Reasoning effort level. Smart defaults when omitted: haiku -> "low", sonnet -> "medium", opus -> "high". Lower saves quota and latency; raise to "xhigh"/"max" for deep architecture or hard bugs.',
+        },
+        useMcp: {
+          type: 'boolean',
+          description: 'Set true only when the Claude task needs external MCP servers (default: false, passes --strict-mcp-config to skip MCP startup latency and schema token overhead).',
+        },
+        concise: {
+          type: 'boolean',
+          description: 'Default true: appends a lean senior-engineer prompt and cache-friendly flag to keep output concise and save quota without lowering code quality. Set false for verbose output.',
+        },
         timeoutSeconds: { type: 'number', minimum: 10, maximum: 900, description: 'Timeout per attempt in seconds (default 300).' },
       },
       required: ['prompt'],
@@ -381,25 +394,39 @@ export async function handleJsonRpcRequest(
   }
 }
 
-export function startStdioMcpServer(opts: McpDispatchOptions = {}): void {
+export interface StdioMcpServerOptions extends McpDispatchOptions {
+  stdin?: NodeJS.ReadableStream;
+  stdout?: NodeJS.WritableStream;
+  onExit?: (code: number) => void;
+  requestHandler?: (req: JsonRpcRequest, opts: McpDispatchOptions) => Promise<JsonRpcResponse | null>;
+}
+
+export function startStdioMcpServer(opts: StdioMcpServerOptions = {}): void {
+  const stdin = opts.stdin ?? process.stdin;
+  const stdout = opts.stdout ?? process.stdout;
+  const onExit = opts.onExit ?? ((code: number) => process.exit(code));
+  const requestHandler = opts.requestHandler ?? handleJsonRpcRequest;
+
   let buf = Buffer.alloc(0);
-  let pending = Promise.resolve();
+  const inFlight = new Set<Promise<void>>();
   let useContentLength = false;
 
   const writeResponse = (resp: JsonRpcResponse) => {
     const json = JSON.stringify(resp);
     if (useContentLength) {
       const len = Buffer.byteLength(json, 'utf8');
-      process.stdout.write(`Content-Length: ${len}\r\n\r\n${json}`);
+      stdout.write(`Content-Length: ${len}\r\n\r\n${json}`);
     } else {
-      process.stdout.write(json + '\n');
+      stdout.write(json + '\n');
     }
   };
 
-  const enqueueLine = (raw: string) => {
+  // Dispatch requests concurrently so fast read-only tools (e.g. /usage status, logs)
+  // are never head-of-line blocked behind long-running claude_accounts_run calls.
+  const dispatchLine = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
-    pending = pending.then(async () => {
+    const task = (async () => {
       let req: JsonRpcRequest;
       try {
         req = JSON.parse(trimmed) as JsonRpcRequest;
@@ -407,9 +434,12 @@ export function startStdioMcpServer(opts: McpDispatchOptions = {}): void {
         writeResponse({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
         return;
       }
-      const resp = await handleJsonRpcRequest(req, opts);
+      const resp = await requestHandler(req, opts);
       if (resp) writeResponse(resp);
+    })().finally(() => {
+      inFlight.delete(task);
     });
+    inFlight.add(task);
   };
 
   const drain = () => {
@@ -430,28 +460,28 @@ export function startStdioMcpServer(opts: McpDispatchOptions = {}): void {
         if (buf.length < bodyStart + len) return;
         const body = buf.slice(bodyStart, bodyStart + len).toString('utf8');
         buf = buf.slice(bodyStart + len);
-        enqueueLine(body);
+        dispatchLine(body);
       } else {
         const nl = buf.indexOf('\n');
         if (nl < 0) return;
         const line = buf.slice(0, nl).toString('utf8');
         buf = buf.slice(nl + 1);
-        enqueueLine(line);
+        dispatchLine(line);
       }
     }
   };
 
-  process.stdin.on('data', (chunk: Buffer) => {
-    buf = Buffer.concat([buf, chunk]);
+  stdin.on('data', (chunk: Buffer | string) => {
+    buf = Buffer.concat([buf, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8')]);
     drain();
   });
 
-  process.stdin.on('end', () => {
+  stdin.on('end', () => {
     if (buf.length > 0) {
-      enqueueLine(buf.toString('utf8'));
+      dispatchLine(buf.toString('utf8'));
       buf = Buffer.alloc(0);
     }
-    void pending.finally(() => process.exit(0));
+    void Promise.allSettled([...inFlight]).finally(() => onExit(0));
   });
 }
 
