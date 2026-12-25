@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg" cx="42%" cy="34%" r="76%">
+      <stop offset="0%" stop-color="#353F42"/>
+      <stop offset="100%" stop-color="#1C2124"/>
+    </radialGradient>
+    <linearGradient id="hair" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#262A2E"/>
+      <stop offset="100%" stop-color="#0E1012"/>
+    </linearGradient>
+    <linearGradient id="hoodie" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2E3539"/>
+      <stop offset="100%" stop-color="#181C1E"/>
+    </linearGradient>
+    <clipPath id="card">
+      <rect x="8" y="8" width="240" height="240" rx="46"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <!-- Warm matte slate backdrop -->
+    <rect x="8" y="8" width="240" height="240" fill="url(#bg)"/>
+    <!-- Subtle editorial halftone dots in upper-right corner (non-cliché) -->
+    <g fill="#5B696E" opacity="0.22">
+      <circle cx="204" cy="34" r="2.2"/><circle cx="218" cy="34" r="2.2"/><circle cx="232" cy="34" r="2.2"/>
+      <circle cx="218" cy="48" r="2.2"/><circle cx="232" cy="48" r="2.2"/>
+      <circle cx="232" cy="62" r="2.2"/>
+    </g>
+
+    <!-- Messy ponytail (back layer + loose flyaway strands) -->
+    <path d="M74 114 C44 122, 26 164, 34 218 C43 200, 50 192, 57 200 C56 215, 62 228, 74 236 C68 206, 72 174, 82 142 Z"
+          fill="url(#hair)" stroke="#111315" stroke-width="5" stroke-linejoin="round"/>
+    <!-- Flyaway strands for real unkempt dev energy -->
+    <path d="M52 146 C34 156, 26 172, 24 188" fill="none" stroke="#111315" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M40 128 C32 132, 25 142, 23 152" fill="none" stroke="#111315" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M70 128 C54 148, 52 174, 58 198" fill="none" stroke="#525C62" stroke-width="2.4" stroke-linecap="round" opacity="0.45"/>
+
+    <!-- Hoodie shoulders & neck (grounds the head like a real comic portrait) -->
+    <path d="M56 252 C64 214, 90 198, 134 198 C178 198, 206 214, 214 252 Z"
+          fill="url(#hoodie)" stroke="#111315" stroke-width="6" stroke-linejoin="round"/>
+    <!-- Hoodie collar & drawstrings -->
+    <path d="M108 197 C118 214, 146 218, 166 200" fill="none" stroke="#111315" stroke-width="5" stroke-linecap="round"/>
+    <path d="M122 212 L119 238" stroke="#D8D2C5" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+    <path d="M150 212 L154 236" stroke="#D8D2C5" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+
+    <!-- Neck with cast shadow -->
+    <path d="M114 184 L114 205 C124 214, 150 214, 160 203 L160 182 Z"
+          fill="#E5DFD2" stroke="#111315" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M116 186 C126 198, 146 202, 158 192 L158 182 L116 182 Z" fill="#C4B9A8" opacity="0.8"/>
+
+    <!-- Hair tie (scrunchie) -->
+    <path d="M70 112 C62 118, 63 136, 73 142 C82 146, 88 136, 85 123 C83 114, 76 109, 70 112 Z"
+          fill="#1A1D20" stroke="#111315" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M68 124 L83 128" stroke="#3F474C" stroke-width="2.2" stroke-linecap="round"/>
+
+    <!-- Head silhouette (slightly organic, jaw-defined, not a sterile oval) -->
+    <path d="M84 112 C86 58, 128 38, 174 46 C208 52, 222 86, 217 132 C213 166, 194 190, 156 196 C118 201, 90 182, 84 146 Z"
+          fill="#F2ECE0" stroke="#111315" stroke-width="6" stroke-linejoin="round"/>
+
+    <!-- Warm editorial cel-shading on jaw & cheek -->
+    <path d="M88 138 C96 174, 122 194, 158 194 C188 192, 206 174, 214 146 C198 170, 172 180, 140 176 C112 172, 96 158, 88 138 Z"
+          fill="#DDD4C3" opacity="0.78"/>
+    <!-- Subtle coffee/late-night blush on cheek -->
+    <ellipse cx="122" cy="144" rx="10" ry="5" fill="#D98972" opacity="0.22"/>
+
+    <!-- Ear with inner fold -->
+    <path d="M86 120 C74 118, 71 142, 84 151 C90 155, 95 150, 93 142"
+          fill="#EFE8DA" stroke="#111315" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M85 129 C79 131, 79 139, 85 142" fill="none" stroke="#111315" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Thick swept-back hair + cowlick tufts on top -->
+    <path d="M81 114 C82 62, 120 34, 172 40 C200 44, 218 62, 223 86 C204 70, 180 62, 156 66 C144 78, 130 82, 118 78 C106 89, 95 102, 81 114 Z"
+          fill="url(#hair)" stroke="#111315" stroke-width="5" stroke-linejoin="round"/>
+    <!-- Rebellious cowlick tufts sticking up (humorous touch!) -->
+    <path d="M132 42 C128 28, 142 22, 152 34 C144 33, 140 38, 140 43 Z"
+          fill="#111315" stroke="#111315" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M148 40 C150 29, 162 27, 166 37" fill="none" stroke="#111315" stroke-width="3.2" stroke-linecap="round"/>
+    <!-- Hair sheen stroke -->
+    <path d="M112 62 C136 50, 168 49, 196 62" fill="none" stroke="#647078" stroke-width="3" stroke-linecap="round" opacity="0.38"/>
+
+    <!-- Humorous asymmetric eyebrows: left raised skeptically, right flat/deadpan -->
+    <path d="M126 92 C136 82, 152 81, 162 88" fill="none" stroke="#111315" stroke-width="5.2" stroke-linecap="round"/>
+    <path d="M184 94 L211 91" fill="none" stroke="#111315" stroke-width="5.2" stroke-linecap="round"/>
+    <!-- Tiny stressed forehead crease -->
+    <path d="M168 74 Q173 79 169 84" fill="none" stroke="#111315" stroke-width="2.2" stroke-linecap="round" opacity="0.45"/>
+
+    <!-- Tired dev under-eye bags (subtle, relatable, funny!) -->
+    <path d="M132 132 Q146 138 160 133" fill="none" stroke="#B6A896" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M184 132 Q196 137 208 132" fill="none" stroke="#B6A896" stroke-width="2.6" stroke-linecap="round"/>
+
+    <!-- Slightly tilted glasses (gives real character, not robotic symmetry) -->
+    <g transform="rotate(-2.2 170 116)">
+      <!-- Temple arm -->
+      <line x1="86" y1="115" x2="124" y2="112" stroke="#111315" stroke-width="4.5" stroke-linecap="round"/>
+      <!-- Left & right frames -->
+      <rect x="123" y="101" width="44" height="28" rx="9" fill="#FFFFFF" fill-opacity="0.28" stroke="#111315" stroke-width="5"/>
+      <rect x="179" y="102" width="37" height="27" rx="9" fill="#FFFFFF" fill-opacity="0.28" stroke="#111315" stroke-width="5"/>
+      <!-- Bridge -->
+      <path d="M167 113 Q173 110 179 113" fill="none" stroke="#111315" stroke-width="4.8" stroke-linecap="round"/>
+      <!-- Half-lidded deadpan eyes glancing slightly sideways toward the switch badge! -->
+      <circle cx="151" cy="117" r="4.8" fill="#111315"/>
+      <circle cx="152.8" cy="115.2" r="1.5" fill="#FFFFFF"/>
+      <line x1="138" y1="111" x2="160" y2="112" stroke="#111315" stroke-width="3.2" stroke-linecap="round"/>
+
+      <circle cx="202" cy="117" r="4.8" fill="#111315"/>
+      <circle cx="203.8" cy="115.2" r="1.5" fill="#FFFFFF"/>
+      <line x1="189" y1="112" x2="210" y2="111" stroke="#111315" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Crisp comic lens glint -->
+      <path d="M130 107 L137 122" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>
+      <path d="M185 108 L190 119" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>
+    </g>
+
+    <!-- Expressive comic nose with shadow -->
+    <path d="M174 118 C173 129, 173 137, 171 141 C176 144, 183 144, 186 140"
+          fill="none" stroke="#111315" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M173 145 Q180 148 185 144" fill="none" stroke="#C0B39F" stroke-width="2.6" stroke-linecap="round"/>
+
+    <!-- Deadpan crooked smirk ("quota hit 100% again, whatever") -->
+    <path d="M150 163 C164 162, 178 160, 193 155" fill="none" stroke="#111315" stroke-width="4.8" stroke-linecap="round"/>
+    <path d="M191 153 C194 155, 195 158, 193 160" fill="none" stroke="#111315" stroke-width="3" stroke-linecap="round"/>
+    <!-- Lower lip shadow -->
+    <path d="M164 168 Q174 171 182 167" fill="none" stroke="#A89A87" stroke-width="2.4" stroke-linecap="round"/>
+
+    <!-- Hand-inked scruffy stubble hash marks (much more real than uniform dots!) -->
+    <g stroke="#1C1F22" stroke-width="2.2" stroke-linecap="round" opacity="0.76">
+      <!-- Mustache scruff -->
+      <line x1="152" y1="151" x2="153" y2="155"/><line x1="159" y1="150" x2="159" y2="154"/>
+      <line x1="166" y1="150" x2="165" y2="154"/><line x1="184" y1="149" x2="185" y2="153"/>
+      <line x1="191" y1="148" x2="193" y2="152"/><line x1="197" y1="149" x2="199" y2="152"/>
+      <!-- Chin & jaw stubble -->
+      <line x1="138" y1="173" x2="140" y2="177"/><line x1="146" y1="178" x2="147" y2="183"/>
+      <line x1="154" y1="181" x2="154" y2="186"/><line x1="162" y1="183" x2="162" y2="188"/>
+      <line x1="170" y1="183" x2="171" y2="188"/><line x1="179" y1="182" x2="180" y2="187"/>
+      <line x1="187" y1="179" x2="189" y2="184"/><line x1="195" y1="174" x2="197" y2="178"/>
+      <line x1="202" y1="166" x2="205" y2="170"/><line x1="158" y1="175" x2="158" y2="178"/>
+      <line x1="175" y1="175" x2="176" y2="178"/><line x1="185" y1="172" x2="186" y2="175"/>
+    </g>
+
+    <!-- Claude terracotta account-switch badge (crisp even at 24px) -->
+    <g transform="translate(182, 182)">
+      <rect x="0" y="0" width="58" height="58" rx="17" fill="#D97757" stroke="#111315" stroke-width="5"/>
+      <path d="M16 25 A15 15 0 0 1 41 21" fill="none" stroke="#FFFDF9" stroke-width="4.6" stroke-linecap="round"/>
+      <polyline points="35,14 42,21 34,27" fill="none" stroke="#FFFDF9" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M42 33 A15 15 0 0 1 17 37" fill="none" stroke="#FFFDF9" stroke-width="4.6" stroke-linecap="round"/>
+      <polyline points="23,44 16,37 24,31" fill="none" stroke="#FFFDF9" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

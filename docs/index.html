@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Claude Auto Switcher for Antigravity — Multi-Account CLI Manager</title>
+  <meta name="description" content="Manage multiple Claude Code CLI accounts in Google Antigravity. Auto-switch on quota limits, auto-continue paused sessions, save ~25-60% quota, and run /opus, /sonnet, /haiku, or /usage anywhere." />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <style>
+    :root {
+      --bg: #0b0d0e;
+      --surface: #131618;
+      --surface-2: #1a1e21;
+      --border: rgba(244, 241, 234, 0.09);
+      --border-strong: rgba(244, 241, 234, 0.2);
+      --fg: #f4f1ea;
+      --fg-2: #c9c5bc;
+      --muted: #8e959b;
+      --accent: #d97757;
+      --accent-soft: rgba(217, 119, 87, 0.14);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    code, pre { font-family: var(--mono); }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(11, 13, 14, 0.82);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 650;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--fg); }
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 18px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--fg);
+      cursor: pointer;
+      transition: transform 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .btn:hover { background: var(--surface-2); border-color: rgba(244, 241, 234, 0.34); }
+    .btn:active { transform: scale(0.97); }
+    .btn.primary {
+      background: var(--fg);
+      color: #0b0d0e;
+      border-color: var(--fg);
+    }
+    .btn.primary:hover { background: #ffffff; }
+    .btn.sm { height: 32px; padding: 0 12px; font-size: 12.5px; border-radius: 8px; }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 56px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(217, 119, 87, 0.32);
+      color: #f3a68c;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+    .eyebrow-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(34px, 4.6vw, 52px);
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      font-weight: 700;
+    }
+    h1 span { color: var(--accent); }
+    .lead {
+      margin: 0 0 26px;
+      color: var(--fg-2);
+      font-size: 16.5px;
+      max-width: 560px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+    }
+    .metric strong {
+      display: block;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Interactive Preview Card */
+    .preview-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .preview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 0 4px;
+    }
+    .preview-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .theme-toggle {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .theme-toggle button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .theme-toggle button.active {
+      background: var(--fg);
+      color: #0b0d0e;
+    }
+    .preview-frame {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0c0c0e;
+    }
+    .preview-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Sections */
+    section {
+      padding: 64px 0;
+      border-top: 1px solid var(--border);
+    }
+    .sec-head {
+      max-width: 660px;
+      margin-bottom: 32px;
+    }
+    .sec-kicker {
+      font-size: 12px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 3vw, 32px);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+    .sec-sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* Feature Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-tag {
+      align-self: flex-start;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--fg-2);
+      border: 1px solid var(--border);
+    }
+    .card h3 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: -0.015em;
+    }
+    .card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    /* Mode Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--fg);
+      color: #0b0d0e;
+      border-color: var(--fg);
+    }
+    .mode-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .mode-box pre {
+      margin: 0;
+      padding: 16px;
+      border-radius: 10px;
+      background: #080a0b;
+      border: 1px solid var(--border);
+      color: #f4f1ea;
+      font-size: 13px;
+      overflow-x: auto;
+      line-height: 1.65;
+    }
+    .mode-notes h3 { margin: 0 0 8px; font-size: 17px; }
+    .mode-notes p { margin: 0 0 12px; color: var(--fg-2); font-size: 14px; }
+    .mode-notes ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* Install / Update */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .code-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 10px;
+    }
+    .code-head h3 { margin: 0; font-size: 15.5px; }
+    .code-card pre {
+      margin: 0 0 12px;
+      padding: 14px;
+      border-radius: 10px;
+      background: #080a0b;
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      overflow-x: auto;
+      line-height: 1.6;
+    }
+    .code-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 44px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .foot-links {
+      display: flex;
+      gap: 18px;
+    }
+    .foot-links a:hover { color: var(--fg); }
+
+    @media (max-width: 900px) {
+      .hero, .mode-box, .grid-2 { grid-template-columns: 1fr; }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .grid-3 { grid-template-columns: 1fr; }
+      .hero { padding-top: 40px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#">
+        <img src="assets/logo.svg" alt="Claude Auto Switcher logo" />
+        <span>Claude Auto Switcher</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#optimizations">Optimizations</a>
+        <a href="#modes">Modes &amp; Commands</a>
+        <a href="#install">Install</a>
+        <a href="#update">Update</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn sm" href="https://github.com/devbaoo/claude-auto-switcher/releases">Releases</a>
+        <a class="btn sm primary" href="https://github.com/devbaoo/claude-auto-switcher">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Native Google Antigravity Plugin · v1.0.6</div>
+        <h1>Never pause when Claude hits <span>100%</span>.</h1>
+        <p class="lead">
+          Manage multiple Claude Code CLI accounts inside Antigravity. Auto-switch on 5-hour/weekly limits, auto-continue paused sessions, save ~25–60% quota with lean CLI flags, and delegate to <code>/opus</code>, <code>/sonnet</code>, <code>/haiku</code>, or <code>/usage</code> from PC or Mobile Remote Control.
+        </p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#install">Install in 30s</a>
+          <a class="btn" href="https://github.com/devbaoo/claude-auto-switcher">View Source on GitHub</a>
+        </div>
+        <div class="metrics">
+          <div class="metric"><strong>~21 ms</strong><span>/usage IPC latency</span></div>
+          <div class="metric"><strong>3–8s</strong><span>faster CLI startup</span></div>
+          <div class="metric"><strong>~25–60%</strong><span>lower quota burn</span></div>
+          <div class="metric"><strong>0 deps</strong><span>125 unit tests</span></div>
+        </div>
+      </div>
+
+      <div class="preview-shell">
+        <div class="preview-bar">
+          <span class="preview-label">Claude Accounts · Sidecar Panel</span>
+          <div class="theme-toggle" role="group" aria-label="Preview theme">
+            <button type="button" class="active" data-theme="dark">Dark</button>
+            <button type="button" data-theme="light">Light</button>
+          </div>
+        </div>
+        <div class="preview-frame">
+          <img id="ui-preview" src="assets/preview-dark.png" alt="Claude Accounts Sidecar UI Preview" />
+        </div>
+      </div>
+    </div>
+
+    <section id="optimizations">
+      <div class="sec-head">
+        <div class="sec-kicker">Performance &amp; Quota Engineering</div>
+        <h2>What gets optimized automatically</h2>
+        <p class="sec-sub">Every headless Claude CLI run is tuned for speed, lower token burn, and uninterrupted execution—without cutting code quality or project context.</p>
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <span class="card-tag">--strict-mcp-config · --no-chrome</span>
+          <h3>3–8s Faster Startup</h3>
+          <p>Skips external MCP server handshakes, Chrome extension hooks, and skill-dir scans (<code>--disable-slash-commands</code>) while preserving <code>CLAUDE.md</code> and all built-in coding tools. Pass <code>useMcp: true</code> only when a task needs external MCPs.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">~25–60% Quota Savings</span>
+          <h3>Lean Tokens &amp; Prompt Cache</h3>
+          <p>Drops 3k–10k+ unused MCP tool-schema tokens per turn, enables <code>--exclude-dynamic-system-prompt-sections</code> for higher prompt cache hit rates, and supports optional <code>maxBudgetUsd</code> safety caps.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">Auto · Low · Med · High · Max</span>
+          <h3>Configurable Thinking Effort</h3>
+          <p>No hardcoded limits. Pick your effort in the Sidecar panel, Settings (including <code>XHigh</code>), or per call. Defaults to smart <code>Auto</code> (<code>haiku: low</code>, <code>sonnet: medium</code>, <code>opus: high</code>).</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">Concurrent Stdio MCP</span>
+          <h3>~21 ms /usage, Zero Blocking</h3>
+          <p>JSON-RPC requests dispatch concurrently instead of a serial queue, so <code>/usage</code> and logs respond instantly even while <code>/teamwork</code> runs multi-minute Claude tasks in parallel.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">Zero-EOF Long Runs</span>
+          <h3>Keepalive &amp; Progress Heartbeats</h3>
+          <p>Disables Node's 5-minute IPC socket timeout, enables 15s TCP keepalive, emits MCP <code>notifications/progress</code> heartbeats, and guards against duplicate fallback runs if a socket drops.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">Auto-Switch + --resume</span>
+          <h3>Uninterrupted Multi-Account</h3>
+          <p>Rotates to the next priority account (drag-to-reorder) on 5-hour/weekly limits or auth errors and automatically resumes the exact paused <code>sessionId</code> with a 3-retry loop breaker.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="modes">
+      <div class="sec-head">
+        <div class="sec-kicker">Built-in Engineering Discipline</div>
+        <h2>Smart Ponytail &amp; Adversarial Review modes</h2>
+        <p class="sec-sub"><code>mode: "auto"</code> detects what you're asking for and applies the right ultra-compact (~100 token) system discipline automatically.</p>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" type="button" data-mode="build">Build (Ponytail)</button>
+        <button class="tab" type="button" data-mode="plan">Plan (Ponytail)</button>
+        <button class="tab" type="button" data-mode="review">Review (Ponytail + Codex)</button>
+        <button class="tab" type="button" data-mode="usage">Quota &amp; Overrides</button>
+      </div>
+
+      <div class="mode-box" id="mode-panel">
+        <pre id="mode-code"></pre>
+        <div class="mode-notes">
+          <h3 id="mode-title"></h3>
+          <p id="mode-desc"></p>
+          <ul id="mode-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="sec-head">
+        <div class="sec-kicker">Get Started</div>
+        <h2>Install &amp; Update</h2>
+        <p class="sec-sub">Requires Antigravity Desktop, Node.js 20+, and Claude Code CLI (<code>claude</code>) on <code>PATH</code>. Zero runtime dependencies.</p>
+      </div>
+      <div class="grid-2">
+        <div class="code-card">
+          <div class="code-head">
+            <h3>Install from Source (Recommended)</h3>
+            <button class="btn sm copy-btn" type="button" data-copy="git clone https://github.com/devbaoo/claude-auto-switcher.git&#10;cd claude-auto-switcher&#10;npm install && npm run compile && npm run install-plugin">Copy</button>
+          </div>
+          <pre>git clone https://github.com/devbaoo/claude-auto-switcher.git
+cd claude-auto-switcher
+npm install &amp;&amp; npm run compile &amp;&amp; npm run install-plugin</pre>
+          <p>Then reload Antigravity once. Or grab a prebuilt zip from <a href="https://github.com/devbaoo/claude-auto-switcher/releases" style="text-decoration:underline;">GitHub Releases</a> and run <code>node scripts/install-plugin.mjs</code>.</p>
+        </div>
+
+        <div class="code-card" id="update">
+          <div class="code-head">
+            <h3>Update to Latest Release</h3>
+            <button class="btn sm copy-btn" type="button" data-copy="cd claude-auto-switcher&#10;git pull && npm run compile && npm run install-plugin">Copy</button>
+          </div>
+          <pre>cd claude-auto-switcher
+git pull &amp;&amp; npm run compile &amp;&amp; npm run install-plugin</pre>
+          <p>The plugin automatically checks GitHub Releases every 6 hours and alerts you in the <strong>Claude Accounts</strong> panel and <code>/usage</code> (click the version number in the footer to check anytime).</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span>MIT © <a href="https://github.com/devbaoo" style="text-decoration:underline;">devbaoo</a> · Independent open-source Antigravity plugin (not affiliated with Anthropic or Google).</span>
+      <div class="foot-links">
+        <a href="https://github.com/devbaoo/claude-auto-switcher">Repository</a>
+        <a href="https://github.com/devbaoo/claude-auto-switcher/releases">Releases</a>
+        <a href="https://github.com/devbaoo/claude-auto-switcher/issues">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      // Dark / Light Sidecar preview toggle
+      const img = document.getElementById('ui-preview');
+      document.querySelectorAll('.theme-toggle button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.theme-toggle button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          img.src = btn.dataset.theme === 'light' ? 'assets/preview-light.png' : 'assets/preview-dark.png';
+        });
+      });
+
+      // Modes showcase
+      const MODES = {
+        build: {
+          code: `/sonnet fix the edge case in src/watcher.ts and add a test\n/opus implement multi-account retry logic in src/controller.ts`,
+          title: 'Ponytail Senior-Dev Mode (default for coding)',
+          desc: 'Solves the entire task with the smallest complete diff—zero boilerplate, zero speculative abstractions.',
+          list: [
+            'Reads only touched code and greps all callers, tests, fixtures, and exports first.',
+            'Reuses existing codebase helpers, stdlib, or installed deps; fixes bug root causes once.',
+            'Never cuts trust-boundary validation, data-loss handling, or security; leaves a small test.',
+            'Replies concisely: files changed, verification result, and 1 line on anything skipped or risky.',
+          ],
+        },
+        plan: {
+          code: `/opus plan the caching layer for usage polling\n/sonnet design the API schema for webhooks`,
+          title: 'Ponytail Planning Mode (auto-detected)',
+          desc: 'Produces the smallest concrete plan that solves the core requirement without over-engineering.',
+          list: [
+            'Inspects relevant files and callers before proposing changes.',
+            'Lists exact files to touch, approach, edge cases, and risks (data loss, broken callers, security).',
+            'Includes concrete verification steps and 1 line naming scope deliberately excluded.',
+          ],
+        },
+        review: {
+          code: `/opus review the last commit\n/sonnet audit src/store.ts for race conditions and data loss`,
+          title: 'Ponytail + Codex Adversarial Review (auto read-only)',
+          desc: 'Automatically switches to read-only permissionMode="plan" so reviews never edit files by accident.',
+          list: [
+            'Checks the diff plus connected callers, callees, and tests.',
+            'Ranks real issues only: Bugs/edge cases, Security/data loss, Scale, Missing tests, YAGNI bloat.',
+            'Every finding cites file:line, failing case, smallest fix, and impact—grouped Must / Should / Nice.',
+            'Ends with Verdict: Ship or Fix #... plus Not checked.',
+          ],
+        },
+        usage: {
+          code: `/usage\n/opus effort max debug race condition in store.ts\n/sonnet useMcp true check latest Next.js docs via context7\n/opus maxBudgetUsd 1.0 refactor billing module`,
+          title: 'Instant Quota Checks & Per-Call Overrides',
+          desc: 'Check live 5-hour/weekly quotas in ~21ms and override effort, MCP access, mode, or budget anytime.',
+          list: [
+            'Adjust Thinking effort globally in the Sidecar panel (Auto / Low / Med / High / Max) or per call.',
+            'Pass useMcp: true only when Claude needs external MCP servers.',
+            'Pass mode: "raw" (or concise: false) for stock verbose Claude CLI output.',
+          ],
+        },
+      };
+
+      const codeEl = document.getElementById('mode-code');
+      const titleEl = document.getElementById('mode-title');
+      const descEl = document.getElementById('mode-desc');
+      const listEl = document.getElementById('mode-list');
+
+      function renderMode(key) {
+        const m = MODES[key];
+        codeEl.textContent = m.code;
+        titleEl.textContent = m.title;
+        descEl.textContent = m.desc;
+        listEl.replaceChildren(...m.list.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+      }
+      renderMode('build');
+
+      document.querySelectorAll('.tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+          tab.classList.add('active');
+          renderMode(tab.dataset.mode);
+        });
+      });
+
+      // Copy buttons
+      document.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const text = btn.dataset.copy || '';
+          try {
+            await navigator.clipboard.writeText(text);
+            const prev = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(() => { btn.textContent = prev; }, 1400);
+          } catch { /* clipboard unavailable */ }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

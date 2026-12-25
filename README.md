@@ -1,14 +1,15 @@
 <p align="center">
-  <img src="media/logo.svg" width="84" height="84" alt="Claude Auto Switcher logo" />
+  <img src="media/logo.svg" width="96" height="96" alt="Claude Auto Switcher logo" />
 </p>
 
 <h1 align="center">Claude Auto Switcher for Antigravity</h1>
 
 <p align="center">
-  Multi-account Claude Code CLI manager for <strong>Google Antigravity</strong> — auto-switch on quota limits, auto-continue paused sessions, and run <code>/opus</code>, <code>/sonnet</code>, <code>/haiku</code>, or <code>/usage</code> from PC, <code>/swarm</code>, <code>/teamwork</code>, or Mobile Remote Control.
+  Multi-account Claude Code CLI manager for <strong>Google Antigravity</strong> — auto-switch on quota limits, auto-continue paused sessions, optimize speed &amp; token burn, and run <code>/opus</code>, <code>/sonnet</code>, <code>/haiku</code>, or <code>/usage</code> from PC, <code>/swarm</code>, <code>/teamwork</code>, or Mobile Remote Control.
 </p>
 
 <p align="center">
+  <a href="https://devbaoo.github.io/claude-auto-switcher/"><img src="https://img.shields.io/badge/website-landing%20page-D97757?style=flat-square" alt="Landing Page" /></a>
   <a href="https://github.com/devbaoo/claude-auto-switcher/releases"><img src="https://img.shields.io/github/v/release/devbaoo/claude-auto-switcher?style=flat-square&color=111111" alt="Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/node-20%2B-111111?style=flat-square" alt="Node 20+" />
@@ -23,83 +24,139 @@
 
 ---
 
-## Why Use It
+## What Gets Optimized (Speed, Quota & Code Quality)
 
-- **Save ~25–60% Quota & 3–8s Startup per Run** — `claude_accounts_run` skips unused external MCP servers (`--strict-mcp-config`), Chrome extension hooks (`--no-chrome`), and skill prompt bloat (`--disable-slash-commands`), while pairing adjustable **Thinking effort** (`Auto / Low / Med / High / XHigh / Max`) with a concise prompt and `--exclude-dynamic-system-prompt-sections` for better prompt-cache hits without lowering code quality.
-- **Built-in Ponytail & Adversarial Review Modes (`mode: auto`)** — Automatically applies Ponytail senior-dev discipline (smallest complete diff, grep callers first, zero over-engineering) for coding/planning, and switches to read-only Ponytail + Codex-style adversarial code review (bugs, security, scale, missing tests, YAGNI with concrete `file:line` cases and a `Ship / Fix #` verdict) whenever you ask to review.
-- **Zero-Block Concurrent MCP (~21 ms `/usage`)** — Stdio MCP dispatches requests concurrently, so `/usage` and logs respond immediately even while `/teamwork` runs long Claude tasks in parallel.
-- **Uninterrupted Auto-Switch + Auto-Continue** — Rotates accounts automatically on 5-hour/weekly limits or auth errors and resumes the exact paused session (`claude --resume <sessionId>`) with a 3-retry / 15-min loop breaker.
-- **Works Anywhere (PC & Mobile Remote)** — Trigger `/opus`, `/sonnet`, `/haiku`, `/usage`, or natural language in any chat, `/swarm`, `/teamwork`, or Antigravity Remote Control (`bypassPermissions` default so headless coding/shell tasks never stall).
-- **Minimal Monochrome Sidecar UI & Update Alerts** — Light & Dark themes, live 5-hour/weekly meters, one-click `Default model` & `Thinking effort` controls, 1:1 drag-to-reorder priority cards, and automatic GitHub release update notifications (in the panel & `/usage`).
-- **Private & Zero Dependencies** — Pure Node.js 20+ built-ins, loopback-only IPC (`127.0.0.1`), strict token redaction, and AES-256-GCM + Windows DPAPI encryption at rest.
+| Area | Optimization | Real-World Effect |
+|---|---|---|
+| **Startup Latency** | Passes `--strict-mcp-config`, `--no-chrome`, and `--disable-slash-commands` on headless `claude_accounts_run` calls | **3–8s faster startup** per call (skips external MCP handshakes, Chrome hooks, and skill-dir scans while keeping `CLAUDE.md` & all built-in coding tools) |
+| **Token & Quota Burn** | Drops 3k–10k+ unused MCP tool-schema tokens per turn, enables `--exclude-dynamic-system-prompt-sections` for prompt-cache hits, and pairs adjustable **Thinking effort** with concise output | **~25–60% lower quota usage** on small/medium tasks and **~20–35%** on multi-turn refactors |
+| **Code & Review Quality** | Built-in **Ponytail** (`build` / `plan`) and **Ponytail + Codex Adversarial** (`review`) modes auto-selected via `mode: "auto"` | Smallest complete diff (greps callers first, zero over-engineering, keeps security/validation/tests); reviews run **read-only (`plan`)** and report concrete `file:line` bugs, security, scale, and YAGNI findings with a `Ship / Fix #` verdict |
+| **MCP Responsiveness** | Concurrent stdio JSON-RPC dispatch + loopback IPC (`127.0.0.1`) | `/usage` responds in **~21 ms** even while `/teamwork` runs long Claude tasks in parallel |
+| **Long-Run Stability** | Zero Node IPC request/socket timeout, 15s TCP keepalive, MCP `notifications/progress` heartbeats, and duplicate-run guard | Eliminates premature `EOF` drops on multi-minute tasks and multi-account failovers |
+| **Uninterrupted Failover** | Auto-switch on 5-hour/weekly limits or auth errors + Auto-continue (`--resume <sessionId>`) with 3-retry / 15-min loop breaker | Tasks finish across accounts seamlessly without stalling (`bypassPermissions` default for coding/shell) |
 
 ```mermaid
 flowchart LR
-    U["Chat / /swarm / Mobile Remote<br/>(/opus · /sonnet · /haiku · /usage)"] --> MCP["Concurrent MCP<br/>(out/mcp.js)"]
-    MCP -->|"Loopback IPC (~21ms)"| SC["Sidecar Controller + UI"]
-    SC -->|"Lean CLI (--effort · --strict-mcp-config)"| CLI["Claude Code CLI"]
-    CLI -->|"Limit / Auth Error"| SW["Auto-Switch + --resume"] --> CLI
+    U["Chat / /swarm / Mobile Remote<br/>(/opus · /sonnet · /haiku · /usage)"] --> MCP["Concurrent MCP + Progress Heartbeat<br/>(out/mcp.js)"]
+    MCP -->|"Loopback IPC (~21ms, keepalive)"| SC["Sidecar Controller + UI"]
+    SC -->|"Lean CLI (--effort · --strict-mcp-config<br/>--no-chrome · --disable-slash-commands)"| CLI["Claude Code CLI"]
+    CLI -->|"Limit / Auth Error"| SW["Auto-Switch Next Account<br/>+ --resume sessionId"] --> CLI
 ```
 
 ---
 
-## Quick Install
+## Installation
 
 **Requirements:** Antigravity Desktop · Node.js 20+ · Claude Code CLI (`claude`) on `PATH`
+
+### Option 1 — From Source (Recommended for Easy Updates)
 
 ```bash
 git clone https://github.com/devbaoo/claude-auto-switcher.git
 cd claude-auto-switcher
-npm install && npm run compile && npm run install-plugin
+npm install
+npm run compile
+npm run install-plugin
 ```
 
-Or download the zip from [Releases](https://github.com/devbaoo/claude-auto-switcher/releases), extract it, and run `node scripts/install-plugin.mjs`. Then reload Antigravity once.
+### Option 2 — From GitHub Release Zip
+
+1. Download the latest `claude-auto-switcher-v*.zip` from [Releases](https://github.com/devbaoo/claude-auto-switcher/releases).
+2. Extract it and run:
+   ```bash
+   node scripts/install-plugin.mjs
+   ```
+
+Then **restart or reload Antigravity Desktop** once to activate the **Claude Accounts** Sidecar panel, slash commands, and MCP server.
+
+> **Installer flags:** `node scripts/install-plugin.mjs --dry-run | --copy | --link | --uninstall` (defaults to `--copy` on Windows and `--link` on macOS/Linux; set `GEMINI_CONFIG_DIR` for custom config paths).
 
 ---
 
-## Commands
+## How to Use
+
+### 1. Add Accounts & Set Priority (Sidecar Panel)
+1. Open the **Claude Accounts** panel in Antigravity's auxiliary pane.
+2. Click **+ Add** → **Sign in with Claude (auto Gmail)** *(recommended)*, paste an OAuth token (`sk-ant-oat01-...`), or import the token already in `~/.claude/settings.json`.
+3. Drag the `⋮⋮` handle (or press `Alt+ArrowUp` / `Alt+ArrowDown`) to set fallback priority from top to bottom.
+4. Pick your **Default model** (`Auto | Opus | Sonnet | Haiku`) and **Thinking effort** (`Auto | Low | Med | High | Max`, plus `XHigh` in Settings), and keep **Auto-switch** + **Auto-continue** enabled.
+
+### 2. Run Claude Anywhere (PC Chat, `/swarm`, `/teamwork`, Mobile Remote)
+
+Just write naturally — `mode: "auto"` automatically selects the right engineering discipline:
 
 ```text
-/usage                                            # Active account + 5-hour/weekly quota table
-/opus review the concurrency model in src/store.ts
-/sonnet fix the edge case in watcher.ts and add tests
+# Coding / bugfix (auto -> Ponytail build: smallest complete diff, grep callers, verify)
+/sonnet fix the edge case in src/watcher.ts and add a unit test
+/opus implement multi-account retry logic in src/controller.ts
+
+# Planning (auto -> Ponytail plan: minimal concrete plan, risks, excluded scope)
+/opus plan the caching layer for usage polling
+
+# Code review (auto -> Ponytail + Codex adversarial review, read-only permissionMode=plan)
+/opus review the last commit
+/sonnet audit src/store.ts for race conditions and data loss
+
+# Quick tasks (haiku defaults to effort=low for lowest latency & quota)
 /haiku summarize recent changes
+
+# Instant quota check (~21ms) + update alert
+/usage
 ```
 
-**Per-call tuning on `claude_accounts_run`:**
+### 3. Per-Call Overrides (`claude_accounts_run`)
 
-| Option | Default | Override when |
+| Parameter | Default | When to Override |
 |---|---|---|
 | `model` | Plugin `defaultModel` | `"opus"` (deep/hard), `"sonnet"` (daily coding), `"haiku"` (quick) |
-| `effort` | Plugin `defaultEffort` (default `Auto`: `haiku: low` · `sonnet: medium` · `opus: high`) | `"low"` / `"medium"` / `"high"` / `"xhigh"` / `"max"` per call |
+| `effort` | Plugin `defaultEffort` (`Auto`: `haiku: low` · `sonnet: medium` · `opus: high`) | `"low"` / `"medium"` / `"high"` / `"xhigh"` / `"max"` |
 | `mode` | `"auto"` (detects `build` / `plan` / `review`) | `"build"`, `"plan"`, `"review"`, or `"raw"` (stock Claude output) |
-| `useMcp` | `false` (`--strict-mcp-config`) | `true` only when Claude needs external MCP servers |
-| `concise` | `true` | `false` for verbose explanations |
-| `maxBudgetUsd` | *(unset)* | Optional USD spend cap (`--max-budget-usd`) for large tasks |
-| `permissionMode` | `"bypassPermissions"` | `"plan"` for read-only reviews |
+| `useMcp` | `false` (`--strict-mcp-config`) | `true` only when Claude needs external MCP servers (e.g. Context7) |
+| `concise` | `true` | `false` for verbose narrative explanations |
+| `maxBudgetUsd` | *(unset)* | Optional USD spend cap (`--max-budget-usd`) as a quota safety brake |
+| `permissionMode` | `"bypassPermissions"` (`"plan"` for auto-detected reviews) | `"plan"` for strictly read-only runs |
+
+---
+
+## How to Update
+
+The plugin checks GitHub Releases automatically every 6 hours (toggleable via `checkForUpdates` in Settings) and notifies you in both the **Claude Accounts** panel (**Update available** banner) and `/usage`. Click the version number in the panel footer anytime to check manually.
+
+- **If installed from Git:**
+  ```bash
+  cd claude-auto-switcher
+  git pull && npm run compile && npm run install-plugin
+  ```
+- **If installed from Release Zip:** Download the latest zip from [Releases](https://github.com/devbaoo/claude-auto-switcher/releases), extract it, and run `node scripts/install-plugin.mjs`.
+
+Antigravity automatically reloads the Sidecar; reload Antigravity once if MCP tool schemas changed.
 
 ---
 
 <details>
-<summary><strong>MCP Tools, Settings, Shortcuts & Development</strong></summary>
+<summary><strong>Reference: MCP Tools, Settings, Shortcuts, Security &amp; Tests</strong></summary>
 
 ### MCP Tools (`out/mcp.js`)
-- `claude_accounts_run` — Run Claude CLI (`opus` / `sonnet` / `haiku`) with lean defaults, auto-switch, and `--resume`.
-- `claude_accounts_status` / `claude_accounts_refresh_usage` — Inspect or refresh 5-hour/weekly quotas.
+- `claude_accounts_run` — Run Claude CLI (`opus` / `sonnet` / `haiku`) with Ponytail/Review modes, lean flags, auto-switch, and `--resume`.
+- `claude_accounts_status` / `claude_accounts_refresh_usage` — Inspect or refresh 5-hour/weekly quotas and update status.
 - `claude_accounts_switch` — Switch to `next`, `previous`, `login`, `mark_limited`, or account ID/label/index.
 - `claude_accounts_manage` / `claude_accounts_signin` — Add, rename, reorder, enable/disable, remove, or OAuth sign-in.
 - `claude_accounts_settings` / `claude_accounts_logs` — Read/update config or redacted logs.
 
-### Key Settings (`config.json`)
-`autoSwitch` (`true`) · `afterSwitch` (`"continue"` \| `"notify"` \| `"none"`) · `defaultModel` (`""` \| `"opus"` \| `"sonnet"` \| `"haiku"`) · `switchAtPercent` (`0`) · `switchOnAuthError` (`true`) · `switchBackWhenReset` (`true`) · `switchLogins` (`true`) · `useInTerminals` (`true`) · `fallbackCooldownMinutes` (`60`).
+### Settings (`~/.gemini/antigravity/plugin_data/claude-auto-switcher/config.json`)
+`autoSwitch` (`true`) · `afterSwitch` (`"continue"` \| `"notify"` \| `"none"`) · `continuePrompt` · `defaultModel` (`""` \| `"opus"` \| `"sonnet"` \| `"haiku"`) · `defaultEffort` (`""` \| `"low"` \| `"medium"` \| `"high"` \| `"xhigh"` \| `"max"`) · `checkForUpdates` (`true`) · `switchAtPercent` (`0`) · `switchOnAuthError` (`true`) · `switchBackWhenReset` (`true`) · `switchLogins` (`true`) · `useInTerminals` (`true`) · `fallbackCooldownMinutes` (`60`) · `projectsDir`.
 
-### Shortcuts (Sidecar Panel)
+### Keyboard Shortcuts (Sidecar Panel)
 `Ctrl+Alt+]` next account · `Ctrl+Alt+[` previous account · `Alt+ArrowUp/Down` reorder · `F2` rename · `Enter` activate.
 
-### Installer & Tests
+### Privacy & Security
+- Zero external telemetry (only Anthropic via local `claude` CLI + optional read-only GitHub Releases check).
+- AES-256-GCM encrypted `secrets.json` (`0o600`), wrapped with Windows DPAPI on Windows.
+- Loopback-only IPC (`127.0.0.1`) with constant-time Bearer token check and strict secret redaction across logs, UI, and MCP.
+
+### Development & Testing
 ```bash
-node scripts/install-plugin.mjs --dry-run | --copy | --link | --uninstall
-npm test   # 122 unit tests via built-in node:test
+npm install && npm run compile && npm test   # 125 unit tests via built-in node:test
 ```
 
 </details>
