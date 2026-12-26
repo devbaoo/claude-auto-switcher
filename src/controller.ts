@@ -2477,7 +2477,8 @@ export class Controller {
         '-p',
         currentPrompt,
         '--output-format',
-        'json',
+        'stream-json',
+        '--verbose',
         '--permission-mode',
         permissionMode,
         '--effort',
@@ -2594,7 +2595,7 @@ export class Controller {
         costUsd: parsed?.costUsd,
         durationMs: parsed?.durationMs,
         error: execRes.timedOut
-          ? `Claude CLI timed out after ${timeoutSec}s.`
+          ? `Claude CLI timed out after ${timeoutSec}s of inactivity.`
           : redactAll(resultText || `Claude CLI exited with code ${execRes.code ?? 'unknown'}`),
       };
     }
@@ -2646,28 +2647,67 @@ export class Controller {
             stdio: ['ignore', 'pipe', 'pipe'],
             windowsHide: true,
           });
-      let stdout = '';
+      let stdoutTail = '';
+      let lineBuf = '';
+      let lastResultLine = '';
+      let lastSessionLine = '';
       let stderr = '';
       let done = false;
+      let idleTimer: NodeJS.Timeout | undefined;
       const finish = (code: number | null, timedOut = false) => {
         if (done) return;
         done = true;
-        clearTimeout(timer);
-        resolve({ stdout, stderr, code, timedOut });
+        if (idleTimer) clearTimeout(idleTimer);
+        clearTimeout(hardTimer);
+        if (lineBuf.trim()) inspectLine(lineBuf);
+        const finalStdout = lastResultLine || lastSessionLine || stdoutTail;
+        resolve({ stdout: finalStdout, stderr, code, timedOut });
       };
-      const timer = setTimeout(() => {
+      const killChild = () => {
         try {
           child.kill();
         } catch {
           /* ignore */
         }
         finish(null, true);
-      }, opts.timeoutMs);
-      timer.unref?.();
+      };
+      // Inactivity watchdog: resets on every stream-json event so active multi-step tasks
+      // (e.g. L4->L7) are never killed while making progress, while truly stuck runs still time out.
+      const resetIdleTimer = () => {
+        if (done) return;
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(killChild, opts.timeoutMs);
+        idleTimer.unref?.();
+      };
+      // Generous absolute safety ceiling (min 30 min) so runaway infinite loops cannot live forever.
+      const hardTimer = setTimeout(killChild, Math.max(opts.timeoutMs * 6, 30 * 60_000));
+      hardTimer.unref?.();
+      resetIdleTimer();
+
+      const inspectLine = (rawLine: string) => {
+        const s = rawLine.trim();
+        if (!s.startsWith('{') || !s.endsWith('}')) return;
+        if (s.includes('"type":"result"') || s.includes('"type": "result"') || s.includes('"result":')) {
+          lastResultLine = s;
+        } else if (!lastSessionLine && s.includes('"session_id"')) {
+          lastSessionLine = s;
+        }
+      };
+
       child.stdout?.on('data', (b: Buffer) => {
-        if (stdout.length < 4 * 1024 * 1024) stdout += b.toString('utf8');
+        resetIdleTimer();
+        const chunk = b.toString('utf8');
+        stdoutTail = (stdoutTail + chunk).slice(-256 * 1024);
+        lineBuf += chunk;
+        let nl = lineBuf.indexOf('\n');
+        while (nl >= 0) {
+          inspectLine(lineBuf.slice(0, nl));
+          lineBuf = lineBuf.slice(nl + 1);
+          nl = lineBuf.indexOf('\n');
+        }
       });
       child.stderr?.on('data', (b: Buffer) => {
+        resetIdleTimer();
         if (stderr.length < 256 * 1024) stderr += b.toString('utf8');
       });
       child.once('error', (err) => {
@@ -2723,25 +2763,28 @@ function parseClaudeJsonOutput(
   const trimmed = stdout.trim();
   if (!trimmed) return undefined;
   const candidates = [trimmed, ...trimmed.split(/\r?\n/).reverse()];
+  let fallback: { result?: string; sessionId?: string; isError?: boolean; costUsd?: number; durationMs?: number } | undefined;
   for (const line of candidates) {
     const s = line.trim();
     if (!s.startsWith('{') || !s.endsWith('}')) continue;
     try {
       const o = JSON.parse(s) as Record<string, unknown>;
       if (o && typeof o === 'object' && ('result' in o || 'session_id' in o || 'is_error' in o)) {
-        return {
+        const entry = {
           result: typeof o.result === 'string' ? o.result : undefined,
           sessionId: typeof o.session_id === 'string' && o.session_id ? o.session_id : undefined,
           isError: o.is_error === true,
           costUsd: typeof o.total_cost_usd === 'number' ? o.total_cost_usd : undefined,
           durationMs: typeof o.duration_ms === 'number' ? o.duration_ms : undefined,
         };
+        if (o.type === 'result' || 'result' in o) return entry;
+        fallback ??= entry;
       }
     } catch {
       /* try next candidate */
     }
   }
-  return undefined;
+  return fallback;
 }
 
 function readPluginVersion(): string {

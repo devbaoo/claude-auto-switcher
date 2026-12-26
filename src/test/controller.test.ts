@@ -970,6 +970,47 @@ test('resolvePromptMode and runClaudePrompt auto-select Ponytail build/plan and 
     // 3. review -> auto read-only permissionMode=plan + Adversarial review prompt
     assert.equal(recorded[2][recorded[2].indexOf('--permission-mode') + 1], 'plan');
     assert.match(recorded[2][recorded[2].indexOf('--append-system-prompt') + 1], /Adversarial senior code-review mode/i);
+    assert.equal(recorded[0][recorded[0].indexOf('--output-format') + 1], 'stream-json');
+    assert.ok(recorded[0].includes('--verbose'));
+  } finally {
+    ctrl.dispose();
+  }
+});
+
+test('runClaudePrompt parses multi-line stream-json output and prefers final result frame', async () => {
+  const dirs = makeDirs('stream-json-parse');
+  const ctrl = new Controller({
+    dataDir: dirs.dataDir,
+    claudeConfigDir: dirs.claudeDir,
+    homeDir: dirs.homeDir,
+    keyProtector: new FileKeyProtector(),
+    runClaudeCli: async () => ({
+      stdout: [
+        JSON.stringify({ type: 'system', subtype: 'init', session_id: 'sess-stream-1' }),
+        JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'working...' }] } }),
+        JSON.stringify({
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          result: 'All slices completed.',
+          session_id: 'sess-stream-1',
+          total_cost_usd: 0.12,
+          duration_ms: 420000,
+        }),
+      ].join('\n'),
+      stderr: '',
+      code: 0,
+    }),
+  });
+  await ctrl.init({ daemon: false });
+  try {
+    await ctrl.addAccountWithToken(TOKEN_A, 'Alpha', { interactive: false });
+    const res = await ctrl.runClaudePrompt({ prompt: 'finish L4 to L7', model: 'sonnet', cwd: dirs.dataDir });
+    assert.equal(res.ok, true);
+    assert.equal(res.result, 'All slices completed.');
+    assert.equal(res.sessionId, 'sess-stream-1');
+    assert.equal(res.costUsd, 0.12);
+    assert.equal(res.durationMs, 420000);
   } finally {
     ctrl.dispose();
   }
