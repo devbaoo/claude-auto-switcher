@@ -721,8 +721,9 @@ test('startOpenAiBridge serves /v1/models and /v1/chat/completions (JSON & SSE) 
     claudeConfigDir: dirs.claudeDir,
     homeDir: dirs.homeDir,
     keyProtector: new FileKeyProtector(),
-    runClaudeCli: async ({ args, cwd }) => {
+    runClaudeCli: async ({ args, cwd, onProgress }) => {
       seenCalls.push({ args: [...args], cwd });
+      onProgress?.('• Edit src/app.ts');
       return { stdout: JSON.stringify({ result: 'Bridge reply OK', session_id: 'bs1', is_error: false }), stderr: '', code: 0 };
     },
   });
@@ -786,6 +787,8 @@ test('startOpenAiBridge serves /v1/models and /v1/chat/completions (JSON & SSE) 
       messages: [{ role: 'user', content: 'stream test' }],
     });
     assert.equal(sseRes.status, 200);
+    assert.ok(sseRes.text.includes('reasoning_content'));
+    assert.ok(sseRes.text.includes('Edit src/app.ts'));
     assert.ok(sseRes.text.includes('Bridge reply OK'));
     assert.ok(sseRes.text.includes('data: [DONE]'));
   } finally {

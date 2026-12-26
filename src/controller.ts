@@ -225,6 +225,7 @@ export interface RunClaudePromptOptions {
   concise?: boolean;
   maxBudgetUsd?: number;
   timeoutSeconds?: number;
+  onProgress?: (line: string) => void;
 }
 
 export interface RunClaudePromptResult {
@@ -254,6 +255,7 @@ export type ClaudeCliRunner = (opts: {
   cwd: string;
   env: NodeJS.ProcessEnv;
   timeoutMs: number;
+  onProgress?: (line: string) => void;
 }) => Promise<ClaudeCliExecResult>;
 
 export interface ControllerOptions {
@@ -2511,9 +2513,10 @@ export class Controller {
       this.log.info(
         `Running Claude CLI (${model ?? 'default'}, effort=${effort}, mode=${resolvedMode}${useMcp ? '' : ', lean-mcp'}) on "${accountLabel}" (attempt ${attempt}/${maxAttempts}) in ${cwd}.`,
       );
+      opts.onProgress?.(`Running ${model ?? 'claude'} (${effort}, ${resolvedMode}) on ${accountLabel}…`);
       const execRes = this.runClaudeCliFn
-        ? await this.runClaudeCliFn({ claudePath, args, cwd, env, timeoutMs })
-        : await this.defaultRunClaudeCli({ claudePath, args, cwd, env, timeoutMs });
+        ? await this.runClaudeCliFn({ claudePath, args, cwd, env, timeoutMs, onProgress: opts.onProgress })
+        : await this.defaultRunClaudeCli({ claudePath, args, cwd, env, timeoutMs, onProgress: opts.onProgress });
 
       const parsed = parseClaudeJsonOutput(execRes.stdout);
       if (parsed?.sessionId) sessionId = parsed.sessionId;
@@ -2576,6 +2579,7 @@ export class Controller {
             skipAutoContinue: true,
           });
           switchedAccounts.push(`${accountLabel} -> ${next.label}`);
+          opts.onProgress?.(`↻ Switched account: ${accountLabel} -> ${next.label} (resuming session)…`);
           if (sessionId) {
             currentPrompt = latestCfg.continuePrompt || 'Continue from where you stopped.';
           }
@@ -2631,6 +2635,7 @@ export class Controller {
     cwd: string;
     env: NodeJS.ProcessEnv;
     timeoutMs: number;
+    onProgress?: (line: string) => void;
   }): Promise<ClaudeCliExecResult> {
     return new Promise((resolve) => {
       const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(opts.claudePath);
@@ -2684,6 +2689,7 @@ export class Controller {
       hardTimer.unref?.();
       resetIdleTimer();
 
+      let lastProgressText = '';
       const inspectLine = (rawLine: string) => {
         const s = rawLine.trim();
         if (!s.startsWith('{') || !s.endsWith('}')) return;
@@ -2691,6 +2697,13 @@ export class Controller {
           lastResultLine = s;
         } else if (!lastSessionLine && s.includes('"session_id"')) {
           lastSessionLine = s;
+        }
+        if (opts.onProgress && (s.includes('"tool_use"') || s.includes('"type":"assistant"') || s.includes('"type": "assistant"'))) {
+          const summary = formatStreamProgressEvent(s, opts.cwd);
+          if (summary && summary !== lastProgressText) {
+            lastProgressText = summary;
+            opts.onProgress(summary);
+          }
         }
       };
 
@@ -2755,6 +2768,48 @@ export class Controller {
       return false;
     }
   }
+}
+
+export function formatStreamProgressEvent(rawLine: string, cwd?: string): string | undefined {
+  let obj: Record<string, unknown>;
+  try {
+    obj = JSON.parse(rawLine) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  if (obj.type !== 'assistant') return undefined;
+  const msg = obj.message as { content?: unknown } | undefined;
+  if (!msg || !Array.isArray(msg.content)) return undefined;
+
+  const shortenPath = (p: string): string => {
+    const clean = p.replace(/\\/g, '/');
+    if (cwd) {
+      const base = cwd.replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+      if (clean.toLowerCase().startsWith(base.toLowerCase())) return clean.slice(base.length);
+    }
+    const parts = clean.split('/');
+    return parts.length > 3 ? parts.slice(-3).join('/') : clean;
+  };
+
+  for (const block of msg.content) {
+    if (!block || typeof block !== 'object') continue;
+    const b = block as { type?: unknown; name?: unknown; input?: Record<string, unknown> };
+    if (b.type !== 'tool_use' || typeof b.name !== 'string') continue;
+    const inp = b.input ?? {};
+    const filePath = typeof inp.file_path === 'string' ? inp.file_path : typeof inp.path === 'string' ? inp.path : undefined;
+    if (b.name === 'Bash' && typeof inp.command === 'string') {
+      const cmd = inp.command.replace(/\s+/g, ' ').trim();
+      return `• Bash: ${cmd.length > 72 ? cmd.slice(0, 72) + '…' : cmd}`;
+    }
+    if ((b.name === 'Read' || b.name === 'Edit' || b.name === 'Write' || b.name === 'MultiEdit') && filePath) {
+      return `• ${b.name} ${shortenPath(filePath)}`;
+    }
+    if ((b.name === 'Grep' || b.name === 'Glob') && typeof inp.pattern === 'string') {
+      return `• ${b.name}: ${inp.pattern.slice(0, 50)}`;
+    }
+    return `• ${b.name}`;
+  }
+  return undefined;
 }
 
 function parseClaudeJsonOutput(

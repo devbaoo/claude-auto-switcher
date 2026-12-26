@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import { after, test } from 'node:test';
 import * as os from 'os';
 import * as path from 'path';
-import { ContinueSessionOptions, Controller, ControllerOptions, resolvePromptMode } from '../controller';
+import { ContinueSessionOptions, Controller, ControllerOptions, formatStreamProgressEvent, resolvePromptMode } from '../controller';
 import { claudeConfigFile, SESSIONS_SCOPE, StoredLogin, TOKEN_VAR } from '../core';
 import { isNewerVersion } from '../updater';
 import { FileKeyProtector } from '../store';
@@ -1014,6 +1014,31 @@ test('runClaudePrompt parses multi-line stream-json output and prefers final res
   } finally {
     ctrl.dispose();
   }
+});
+
+test('formatStreamProgressEvent produces crisp relative progress lines for tool calls', () => {
+  const cwd = 'c:\\Users\\Admin\\Desktop\\zalo-invora';
+  assert.equal(
+    formatStreamProgressEvent(
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'c:\\Users\\Admin\\Desktop\\zalo-invora\\apps\\server\\src\\inbox\\tasks.ts' } }] },
+      }),
+      cwd,
+    ),
+    '• Edit apps/server/src/inbox/tasks.ts',
+  );
+  assert.equal(
+    formatStreamProgressEvent(
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'pnpm verify' } }] },
+      }),
+      cwd,
+    ),
+    '• Bash: pnpm verify',
+  );
+  assert.equal(formatStreamProgressEvent('{"type":"system","subtype":"init"}', cwd), undefined);
 });
 
 

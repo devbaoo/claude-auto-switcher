@@ -228,7 +228,15 @@ export async function startOpenAiBridge(controller: Controller, port: number = D
         keepAlive.unref?.();
 
         try {
-          const runRes = await controller.runClaudePrompt({ prompt, model: cliModel, cwd, effort });
+          const runRes = await controller.runClaudePrompt({
+            prompt,
+            model: cliModel,
+            cwd,
+            effort,
+            onProgress: (line) => {
+              writeChunk({ reasoning_content: `${redactTokens(line)}\n` }, null);
+            },
+          });
           const text = redactTokens(runRes.result || runRes.error || '(empty response)');
           writeChunk({ content: text }, null);
           writeChunk({}, 'stop');
