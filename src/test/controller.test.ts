@@ -923,6 +923,22 @@ test('resolvePromptMode and runClaudePrompt auto-select Ponytail build/plan and 
   assert.equal(resolvePromptMode('review this PR', 'build', true), 'build');
   assert.equal(resolvePromptMode('fix bug', 'raw', true), 'raw');
   assert.equal(resolvePromptMode('fix bug', undefined, false), 'raw');
+  assert.equal(
+    resolvePromptMode(
+      'Recent conversation context:\nAssistant: Bạn xác nhận hoặc tắt plan mode, tôi sẽ bắt đầu từ L0.\n\nCurrent request:\n4 push trước nha rồi làm tiếp',
+      undefined,
+      true,
+    ),
+    'build',
+  );
+  assert.equal(
+    resolvePromptMode(
+      'Recent conversation context:\nUser: review PR #1\nAssistant: Done.\n\nCurrent request:\nfix the bug we found',
+      undefined,
+      true,
+    ),
+    'build',
+  );
 
   const dirs = makeDirs('prompt-modes');
   const recorded: string[][] = [];

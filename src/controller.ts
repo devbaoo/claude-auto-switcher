@@ -200,10 +200,14 @@ export function resolvePromptMode(
 ): 'build' | 'plan' | 'review' | 'raw' {
   if (!concise || mode === 'raw') return 'raw';
   if (mode === 'build' || mode === 'plan' || mode === 'review') return mode;
-  if (/\b(review|audit|code[\s-]?review|adversarial|check\s+(this\s+)?(pr|diff|commit|code))\b|đánh\s+giá\s+(code|pr|diff|commit)|soát\s+lỗi/i.test(prompt)) {
+  // When bridge includes recent history, detect intent strictly from the latest user request.
+  const marker = '\nCurrent request:\n';
+  const idx = prompt.lastIndexOf(marker);
+  const target = idx >= 0 ? prompt.slice(idx + marker.length) : prompt;
+  if (/\b(review|audit|code[\s-]?review|adversarial|check\s+(this\s+)?(pr|diff|commit|code))\b|đánh\s+giá\s+(code|pr|diff|commit)|soát\s+lỗi/i.test(target)) {
     return 'review';
   }
-  if (/\b(plan|planning|architect|design\s+(doc|spec|system))\b|lên\s+plan|kế\s+hoạch|thiết\s+kế/i.test(prompt)) {
+  if (/\b(plan|planning|architect|design\s+(doc|spec|system))\b|lên\s+plan|kế\s+hoạch|thiết\s+kế/i.test(target)) {
     return 'plan';
   }
   return 'build';
